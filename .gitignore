@@ -1,0 +1,23 @@
+# JavaScript / TypeScript
+node_modules/
+dist/
+coverage/
+
+# Optional Flutter client later
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+
+# Local data and secrets
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
