@@ -16,6 +16,11 @@ export type RuleVersion = {
     reviewedOn: string;
     reviewer: string;
     note: string;
+    status: 'provisional' | 'approved' | 'retired';
+  };
+  scope: {
+    supported: readonly string[];
+    excluded: readonly string[];
   };
   rounding: {
     method: 'half-up-to-sen';
@@ -27,6 +32,12 @@ export type RuleVersion = {
   wageThresholdRinggit: number;
   employee60PlusRate: number;
   employer60PlusFixedSen: Sen;
+};
+
+export type RulePackageValidationIssue = {
+  ruleId?: string;
+  code: string;
+  message: string;
 };
 
 export type EpfInput = {

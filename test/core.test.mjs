@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateEpfEstimate, formatRinggit, parseRinggit, selectRule } from '../dist/core/index.js';
+import { calculateEpfEstimate, EPF_RULES, EPF_RULE_VALIDATION_ISSUES, formatRinggit, getRuleWarnings, parseRinggit, selectRule, validateRulePackages } from '../dist/core/index.js';
 
 test('applies the employer threshold at exactly RM5,000', () => {
   const result = calculateEpfEstimate({ grossMonthlyWage: '5000.00', age: '35', asOf: '2025-01-01' });
@@ -65,4 +65,58 @@ test('parses only exact sen precision', () => {
   assert.equal(parseRinggit('1234.50'), 123450);
   assert.equal(parseRinggit('1234.567'), null);
   assert.equal(parseRinggit('-1.00'), null);
+});
+
+test('bundled rule packages pass governance validation', () => {
+  assert.deepEqual(EPF_RULE_VALIDATION_ISSUES, []);
+  assert.ok(EPF_RULES.every((rule) => rule.scope.supported.length > 0 && rule.scope.excluded.length > 0));
+  assert.ok(EPF_RULES.every((rule) => rule.review.status === 'provisional'));
+});
+
+test('rejects duplicate IDs and overlapping effective ranges', () => {
+  const first = EPF_RULES[0];
+  const second = EPF_RULES[1];
+  if (!first || !second) throw new Error('Expected bundled rule packages.');
+  const duplicate = { ...second, id: first.id };
+  const overlap = { ...second, id: 'epf-test-overlap', effectiveFrom: '2024-06-01' };
+  const issues = validateRulePackages([first, duplicate, overlap]);
+  assert.ok(issues.some((issue) => issue.code === 'duplicate-id'));
+  assert.ok(issues.some((issue) => issue.code === 'overlapping-effective-range'));
+});
+
+test('rejects incomplete source and review metadata', () => {
+  const source = EPF_RULES[1];
+  if (!source) throw new Error('Expected current bundled rule package.');
+  const invalid = {
+    ...source,
+    id: 'epf-test-invalid-metadata',
+    source: { ...source.source, title: '', url: 'not-a-url' },
+    review: { ...source.review, reviewedOn: '', reviewer: '', note: '' },
+  };
+  const issues = validateRulePackages([invalid]);
+  assert.ok(issues.some((issue) => issue.code === 'incomplete-source-metadata'));
+  assert.ok(issues.some((issue) => issue.code === 'incomplete-review-metadata'));
+});
+
+test('emits future, historical, and pending-review warnings', () => {
+  const historical = EPF_RULES[0];
+  const current = EPF_RULES[1];
+  if (!historical || !current) throw new Error('Expected bundled rule packages.');
+  const historicalWarnings = getRuleWarnings(historical, '2024-06-01', '2026-10-05');
+  assert.ok(historicalWarnings.some((warning) => warning.code === 'historical-rule'));
+  assert.ok(historicalWarnings.some((warning) => warning.code === 'review-pending'));
+  const futureWarnings = getRuleWarnings(current, '2027-01-01', '2026-10-05');
+  assert.ok(futureWarnings.some((warning) => warning.code === 'future-date'));
+});
+
+test('marks stale review metadata for re-verification', () => {
+  const source = EPF_RULES[1];
+  if (!source) throw new Error('Expected current bundled rule package.');
+  const stale = {
+    ...source,
+    review: { ...source.review, reviewedOn: '2024-01-01' },
+    source: { ...source.source, accessedOn: '2024-01-01' },
+  };
+  const warnings = getRuleWarnings(stale, '2025-01-01', '2026-10-05');
+  assert.ok(warnings.some((warning) => warning.code === 'stale-rule'));
 });

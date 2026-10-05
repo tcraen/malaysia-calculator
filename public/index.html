@@ -16,21 +16,21 @@
       <button id="install-button" class="text-button" type="button" hidden>Install app</button>
     </header>
     <section class="intro">
-      <p class="eyebrow">Calculator foundation · v0.1</p>
+      <p class="eyebrow">Calculator foundation · v0.2</p>
       <h1>Make payroll assumptions visible.</h1>
       <p class="lede">A governed EPF planning estimate with versioned rules, sen-safe arithmetic, and an audit-friendly breakdown.</p>
     </section>
     <section class="workspace">
-      <form id="calculator-form" class="card form-card">
+      <form id="calculator-form" class="card form-card" aria-describedby="scope-note">
         <div class="card-heading"><div><p class="eyebrow">EPF planning estimate</p><h2>Monthly contribution</h2></div><span class="status-dot">Offline-ready</span></div>
-        <label>Gross monthly wage (RM)<input name="grossMonthlyWage" inputmode="decimal" placeholder="5000.00" required></label>
-        <label>Employee age<input name="age" inputmode="numeric" type="number" min="16" max="100" placeholder="35" required></label>
-        <label>Rules as of<input name="asOf" type="date" value="2025-01-01" required></label>
+        <label for="grossMonthlyWage">Gross monthly wage (RM)<input id="grossMonthlyWage" name="grossMonthlyWage" inputmode="decimal" placeholder="5000.00" aria-describedby="grossMonthlyWage-error" required><p id="grossMonthlyWage-error" class="field-error" role="alert" hidden></p></label>
+        <label for="age">Employee age<input id="age" name="age" inputmode="numeric" type="number" min="16" max="100" placeholder="35" aria-describedby="age-error" required><p id="age-error" class="field-error" role="alert" hidden></p></label>
+        <label for="asOf">Rules as of<input id="asOf" name="asOf" type="date" value="2025-01-01" aria-describedby="asOf-error" required><p id="asOf-error" class="field-error" role="alert" hidden></p></label>
         <button class="primary-button" type="submit">Calculate estimate <span>→</span></button>
-        <p class="form-note">Uses the selected effective-date package. It is not an official KWSP determination.</p>
+        <p id="scope-note" class="form-note">Supported input: monthly gross wage, whole-year member age, and a governed effective date. This estimate does not implement the full Third Schedule, special member categories, or payroll filing.</p>
       </form>
-      <section class="card result-card" aria-live="polite">
-        <div class="card-heading"><div><p class="eyebrow">Result</p><h2 id="rule-meta">Ready when you are</h2></div></div>
+      <section class="card result-card" aria-live="polite" aria-labelledby="rule-meta">
+        <div class="card-heading"><div><p class="eyebrow">Result</p><h2 id="rule-meta">Ready when you are</h2></div><div class="result-actions"><button id="print-button" class="text-button" type="button" hidden>Print</button><button id="export-button" class="text-button" type="button" hidden>Export summary</button></div></div>
         <div id="empty-state" class="empty-state"><div class="empty-mark">RM</div><p>Enter a wage and date to see the contribution path.</p></div>
         <div id="result" hidden></div>
       </section>
