@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'my-calc-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = ['./', './index.html', './styles.css', './manifest.webmanifest', './sw.js', './web/app.js', './core/index.js', './core/calculator.js', './core/money.js', './core/rules.js', './core/scenarios.js', './core/types.js'];
 
 self.addEventListener('install', (event) => {
@@ -12,18 +12,25 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const requestUrl = new URL(event.request.url);
+  if (requestUrl.origin !== self.location.origin) return;
   if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request).then((response) => {
-      const copy = response.clone();
-      void caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-      return response;
-    }).catch(() => caches.match('./index.html')));
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(event.request);
+        if (response.ok) await (await caches.open(CACHE_NAME)).put('./index.html', response.clone());
+        return response;
+      } catch {
+        return (await caches.match('./index.html')) ?? Response.error();
+      }
+    })());
     return;
   }
-  event.respondWith(caches.match(event.request).then((cached) => cached ?? fetch(event.request).then((response) => {
-    if (new URL(event.request.url).origin !== self.location.origin) return response;
-    const copy = response.clone();
-    void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+  event.respondWith((async () => {
+    const cached = await caches.match(event.request);
+    if (cached) return cached;
+    const response = await fetch(event.request);
+    if (response.ok) await (await caches.open(CACHE_NAME)).put(event.request, response.clone());
     return response;
-  })));
+  })());
 });

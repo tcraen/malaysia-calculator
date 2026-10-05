@@ -17,11 +17,22 @@ type TabId = 'tax' | 'property' | 'loans' | 'affordability' | 'savings' | 'fixed
 const tabIds: readonly TabId[] = ['tax', 'property', 'loans', 'affordability', 'savings', 'fixed-deposit', 'conversions'];
 const tabs = tabIds.map((id) => required<HTMLButtonElement>(`#tab-${id}`));
 const panels = new Map(tabIds.map((id) => [id, required<HTMLElement>(`#panel-${id}`)]));
+const exportButton = required<HTMLButtonElement>('#export-button');
+const latestResultByTab = new Map<TabId, HTMLElement>();
 
 function required<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error(`Missing required element: ${selector}`);
   return element;
+}
+
+function activePanel(): HTMLElement {
+  return panels.get(tabFromHash()) ?? required<HTMLElement>('#panel-tax');
+}
+
+function updateExportAvailability(): void {
+  const result = latestResultByTab.get(tabFromHash());
+  exportButton.disabled = !result?.classList.contains('visible') || result.classList.contains('result-error');
 }
 
 function activateTab(id: TabId, options: { focus?: boolean; history?: boolean } = {}): void {
@@ -33,6 +44,7 @@ function activateTab(id: TabId, options: { focus?: boolean; history?: boolean } 
   for (const [panelId, panel] of panels) panel.hidden = panelId !== id;
   if (options.focus) required<HTMLButtonElement>(`#tab-${id}`).focus();
   if (options.history !== false && window.location.hash !== `#${id}`) history.replaceState(null, '', `#${id}`);
+  updateExportAvailability();
 }
 
 for (const [index, tab] of tabs.entries()) {
@@ -72,6 +84,51 @@ installButton.addEventListener('click', async () => {
 });
 required<HTMLButtonElement>('#print-button').addEventListener('click', () => window.print());
 
+exportButton.addEventListener('click', () => {
+  const result = latestResultByTab.get(tabFromHash());
+  if (!result?.classList.contains('visible') || result.classList.contains('result-error')) return;
+  const calculator = result.closest('.calculator')?.querySelector('h3')?.textContent?.trim() ?? 'Calculator result';
+  const lines = [
+    'MYCALC estimate export',
+    `Calculator: ${calculator}`,
+    `Generated: ${new Date().toISOString()}`,
+    '',
+    ...Array.from(result.querySelectorAll<HTMLElement>('.metric')).map((row) => {
+      const label = row.querySelector('span')?.textContent?.trim() ?? '';
+      const value = row.querySelector('strong')?.textContent?.trim() ?? '';
+      return `${label}: ${value}`;
+    }),
+    '',
+    result.querySelector('.result-note')?.textContent?.trim() ?? '',
+    '',
+    'Estimate only. Verify applicable rules, rates, assumptions, and product disclosures.',
+  ];
+  const table = result.querySelector('table');
+  if (table) {
+    lines.push('', ...Array.from(table.rows).map((row) => Array.from(row.cells).map((cell) => cell.textContent?.trim() ?? '').join('\t')));
+  }
+  const url = URL.createObjectURL(new Blob([`${lines.join('\n')}\n`], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `mycalc-${tabFromHash()}-estimate.txt`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+});
+
+let printDetailStates: readonly [HTMLDetailsElement, boolean][] = [];
+window.addEventListener('beforeprint', () => {
+  printDetailStates = Array.from(activePanel().querySelectorAll<HTMLDetailsElement>('details')).map((details) => [details, details.open]);
+  for (const [details] of printDetailStates) details.open = true;
+});
+window.addEventListener('afterprint', () => {
+  for (const [details, wasOpen] of printDetailStates) details.open = wasOpen;
+  printDetailStates = [];
+});
+
+for (const result of document.querySelectorAll<HTMLElement>('.result[aria-live]')) result.setAttribute('aria-atomic', 'true');
+
 function text(form: HTMLFormElement, name: string): string {
   return String(new FormData(form).get(name) ?? '');
 }
@@ -84,8 +141,20 @@ function clearValidation(form: HTMLFormElement): void {
     field.removeAttribute('aria-errormessage');
   }
 }
+function resultTab(target: HTMLElement): TabId {
+  const id = target.closest<HTMLElement>('[data-panel]')?.dataset.panel;
+  if (!tabIds.includes(id as TabId)) throw new Error('Result is outside a calculator tab panel.');
+  return id as TabId;
+}
+
+function clearLatestResult(target: HTMLElement): void {
+  const id = resultTab(target);
+  if (latestResultByTab.get(id) === target) latestResultByTab.delete(id);
+}
+
 function renderErrors(form: HTMLFormElement, target: HTMLElement, issues: readonly CalculationError[]): void {
   clearValidation(form);
+  clearLatestResult(target);
   const heading = document.createElement('strong');
   heading.textContent = 'Check these inputs';
   const list = document.createElement('ul');
@@ -102,6 +171,9 @@ function renderErrors(form: HTMLFormElement, target: HTMLElement, issues: readon
   }
   target.className = 'result result-error visible';
   target.replaceChildren(heading, list);
+  updateExportAvailability();
+  const firstInvalid = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+  firstInvalid?.focus();
 }
 function metric(label: string, value: string, featured = false): HTMLElement {
   const row = document.createElement('div');
@@ -123,11 +195,19 @@ function renderMetrics(form: HTMLFormElement, target: HTMLElement, rows: readonl
   explanation.textContent = note;
   target.className = 'result visible';
   target.replaceChildren(grid, explanation);
+  latestResultByTab.set(resultTab(target), target);
+  updateExportAvailability();
 }
 function bind(formId: string, targetId: string, handler: (form: HTMLFormElement, target: HTMLElement) => void): void {
   const form = required<HTMLFormElement>(`#${formId}`);
   const target = required<HTMLElement>(`#${targetId}`);
-  form.addEventListener('input', () => clearValidation(form));
+  form.addEventListener('input', () => {
+    clearValidation(form);
+    clearLatestResult(target);
+    target.className = 'result';
+    target.replaceChildren();
+    updateExportAvailability();
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     handler(form, target);
@@ -135,7 +215,7 @@ function bind(formId: string, targetId: string, handler: (form: HTMLFormElement,
 }
 
 bind('epf-form', 'epf-result', (form, target) => {
-  const result = calculateEpfEstimate({ grossMonthlyWage: text(form, 'grossMonthlyWage').replaceAll(',', ''), age: text(form, 'age'), asOf: text(form, 'asOf') });
+  const result = calculateEpfEstimate({ grossMonthlyWage: text(form, 'grossMonthlyWage'), age: text(form, 'age'), asOf: text(form, 'asOf') });
   if (!result.ok) return renderErrors(form, target, result.issues.map((item) => ({ field: item.field, code: item.code, message: item.message })));
   renderMetrics(form, target, [
     ['Employee share', formatRinggit(result.employeeContribution)],
@@ -180,7 +260,8 @@ bind('flat-form', 'flat-result', (form, target) => {
   const result = calculateFlatRate({ principal: text(form, 'principal'), annualRate: text(form, 'annualRate'), months: integer(form, 'months') });
   if (!result.ok) return renderErrors(form, target, result.issues);
   renderMetrics(form, target, [
-    ['Flat monthly payment', formatMoney(result.value.monthlyPayment), true],
+    ['Regular flat payment', formatMoney(result.value.monthlyPayment), true],
+    ['Final flat payment', formatMoney(result.value.finalPayment)],
     ['Flat total interest', formatMoney(result.value.totalInterest)],
     ['Reducing-balance payment', formatMoney(result.value.reducingBalancePayment)],
     ['Reducing-balance interest', formatMoney(result.value.reducingBalanceInterest)],

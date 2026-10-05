@@ -21,8 +21,23 @@ const testTaxSchedule = {
   id: 'test-only-progressive-schedule',
   assessmentYear: 2000,
   residenceStatus: 'resident',
-  approval: 'approved',
-  sourceUrl: 'https://example.invalid/test-fixture-only',
+  effectiveFrom: '2000-01-01',
+  rounding: 'half-up-per-band-to-sen',
+  approval: {
+    status: 'approved',
+    reviewedOn: '2026-10-05',
+    reviewer: 'automated-test-fixture',
+    role: 'test maintainer',
+    evidence: 'Synthetic bands for engine regression tests only; not statutory data.',
+  },
+  source: {
+    authority: 'LHDN',
+    title: 'Synthetic test fixture; not a statutory schedule',
+    url: 'https://www.hasil.gov.my/',
+    effectiveFrom: '2000-01-01',
+    accessedOn: '2026-10-05',
+    locator: 'Synthetic test fixture; no statutory locator or production use.',
+  },
   bands: [
     { lower: 0n, upper: 500_000n, ratePpm: 0n },
     { lower: 500_000n, upper: 2_000_000n, ratePpm: 100_000n },
@@ -44,6 +59,7 @@ function expectCode(result, code) {
 
 test('money and rate parsers are exact, grouped, bounded, and BigInt-safe', () => {
   assert.equal(parseMoney('1,234,567.89'), 123_456_789n);
+  for (const malformed of ['1,,2', '12,34', '1,23,456', ',100', '100,']) assert.equal(parseMoney(malformed), null);
   assert.equal(parseMoney('0'), 0n);
   assert.equal(parseMoney('12.345'), null);
   assert.equal(parseMoney('-1'), null);
@@ -57,9 +73,17 @@ test('money and rate parsers are exact, grouped, bounded, and BigInt-safe', () =
 test('progressive tax fails closed for a non-approved schedule', () => {
   const result = calculateProgressiveTax({
     aggregateIncome: '100000', approvedDeductions: '0', approvedReliefs: '0', approvedRebates: '0', approvedAdditionalTax: '0',
-    schedule: { ...testTaxSchedule, approval: 'provisional' },
+    schedule: { ...testTaxSchedule, approval: { ...testTaxSchedule.approval, status: 'provisional' } },
   });
   expectCode(result, 'unapproved-schedule');
+});
+
+test('progressive tax requires complete approval, official source metadata, and valid bands', () => {
+  const calculate = (schedule) => calculateProgressiveTax({ aggregateIncome: '10000', approvedDeductions: '0', approvedReliefs: '0', approvedRebates: '0', approvedAdditionalTax: '0', schedule });
+  expectCode(calculate({ ...testTaxSchedule, approval: { ...testTaxSchedule.approval, evidence: '' } }), 'incomplete-approval');
+  expectCode(calculate({ ...testTaxSchedule, source: { ...testTaxSchedule.source, url: 'https://example.com/' } }), 'incomplete-source');
+  expectCode(calculate({ ...testTaxSchedule, bands: [{ lower: 0n, upper: 100n, ratePpm: 0n }, { lower: 200n, ratePpm: 100_000n }] }), 'invalid-tax-bands');
+  expectCode(calculate({ ...testTaxSchedule, bands: [] }), 'invalid-tax-bands');
 });
 
 test('progressive tax handles below, at, and above every fixture threshold', () => {
@@ -92,6 +116,22 @@ test('zero-rate amortization handles one period and final residue', () => {
   assert.equal(split.schedule.reduce((sum, row) => sum + row.principal, 0n), 10_000n);
 });
 
+test('tiny amortization preserves zero-rate residue and prevents positive-interest stalls', () => {
+  const zeroRate = expectOk(calculateAmortization({ principal: '0.01', annualRate: '0', months: 600 }));
+  assert.equal(zeroRate.scheduledPayment, 0n);
+  assert.equal(zeroRate.schedule.length, 600);
+  assert.equal(zeroRate.schedule[0].payment, 0n);
+  assert.equal(zeroRate.schedule.at(-1).payment, 1n);
+  assert.equal(zeroRate.schedule.at(-1).closingBalance, 0n);
+
+  for (const principal of ['0.01', '0.06']) {
+    const interestBearing = expectOk(calculateAmortization({ principal, annualRate: '100', months: 600 }));
+    assert.ok(interestBearing.scheduledPayment > 0n);
+    assert.ok(interestBearing.schedule.every((row) => row.principal > 0n));
+    assert.equal(interestBearing.schedule.at(-1).closingBalance, 0n);
+  }
+});
+
 test('interest-bearing amortization converges and reconciles at long tenure', () => {
   const result = expectOk(calculateAmortization({ principal: '350,000.00', annualRate: '4.25', months: 600 }));
   assert.equal(result.schedule.length, 600);
@@ -112,7 +152,9 @@ test('flat-rate comparison matches simple flat math and differs from reducing ba
   const result = expectOk(calculateFlatRate({ principal: '50,000', annualRate: '3.5', months: 60 }));
   assert.equal(result.totalInterest, 875_000n);
   assert.equal(result.totalRepayment, 5_875_000n);
-  assert.equal(result.monthlyPayment, 97_917n);
+  assert.equal(result.monthlyPayment, 97_916n);
+  assert.equal(result.finalPayment, 97_956n);
+  assert.equal(result.monthlyPayment * 59n + result.finalPayment, result.totalRepayment);
   assert.ok(result.totalInterest > result.reducingBalanceInterest);
 });
 
@@ -139,6 +181,11 @@ test('refinance reports savings, cost break-even, and no-break-even cases', () =
   assert.ok(worse.monthlyDifference < 0n);
   assert.ok(worse.netSavings < 0n);
   assert.equal(worse.breakEvenMonths, null);
+
+  const shorterCurrentTerm = expectOk(calculateRefinance({ balance: '100000', currentRate: '8', currentMonths: 12, newRate: '1', newMonths: 600, costs: '10000' }));
+  assert.ok(shorterCurrentTerm.monthlyDifference > 0n, 'initial monthly payment falls');
+  assert.ok(shorterCurrentTerm.netSavings < 0n, 'lifetime cash flows never recover costs');
+  assert.equal(shorterCurrentTerm.breakEvenMonths, null);
 });
 
 test('savings zero-rate branch preserves exact contributions', () => {
@@ -174,6 +221,13 @@ test('fixed deposit honors day basis, zero rate, and half-up sen rounding', () =
   expectCode(calculateFixedDeposit({ principal: '10000', annualRate: '2', tenureDays: 0, dayCountBasis: 365 }), 'invalid-term');
 });
 
+test('scaled formatting rounds half-up at the requested display precision', () => {
+  assert.equal(formatScaled(125_000n, 1_000_000n, 2), '0.13');
+  assert.equal(formatScaled(-125_000n, 1_000_000n, 2), '-0.13');
+  assert.equal(formatScaled(999_999n, 1_000_000n, 2), '1');
+  assert.throws(() => formatScaled(1n, 3n, 2), /power of ten/);
+});
+
 test('unit conversions cover direction, families, negatives, and round trips', () => {
   assert.equal(formatScaled(expectOk(convertUnit({ value: '1', from: 'm', to: 'cm' })).scaledValue), '100');
   assert.equal(formatScaled(expectOk(convertUnit({ value: '1', from: 'in', to: 'cm' })).scaledValue), '2.54');
@@ -197,10 +251,11 @@ test('catalog exposes all categories and keeps unsupported statutory scopes bloc
 });
 
 test('built UI includes accessible tab, result, blocked-state, responsive, and print contracts', async () => {
-  const [html, css, app] = await Promise.all([
+  const [html, css, app, serviceWorker] = await Promise.all([
     readFile(new URL('../dist/index.html', import.meta.url), 'utf8'),
     readFile(new URL('../dist/styles.css', import.meta.url), 'utf8'),
     readFile(new URL('../dist/web/app.js', import.meta.url), 'utf8'),
+    readFile(new URL('../dist/sw.js', import.meta.url), 'utf8'),
   ]);
   assert.equal((html.match(/role="tab"/g) ?? []).length, 7);
   assert.equal((html.match(/role="tabpanel"/g) ?? []).length, 7);
@@ -210,9 +265,20 @@ test('built UI includes accessible tab, result, blocked-state, responsive, and p
     assert.ok(html.includes(blockedScope), `Expected visible blocked scope: ${blockedScope}`);
   }
   assert.match(html, /Skip to calculators/);
+  assert.match(html, /id="export-button"[^>]*disabled/);
   assert.match(css, /@media \(max-width: 500px\)/);
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /@media print/);
+  assert.doesNotMatch(css, /\.blocked \{ display: none !important; \}/);
   assert.match(app, /ArrowRight/);
   assert.match(app, /history\.replaceState/);
+  assert.match(app, /aria-atomic/);
+  assert.match(app, /firstInvalid\?\.focus/);
+  assert.match(app, /latestResultByTab/);
+  assert.match(app, /MYCALC estimate export/);
+  assert.match(app, /beforeprint/);
+  assert.match(serviceWorker, /`\$\{CACHE_PREFIX\}v4`/);
+  assert.match(serviceWorker, /requestUrl\.origin !== self\.location\.origin/);
+  assert.match(serviceWorker, /if \(response\.ok\)/);
+  assert.doesNotMatch(serviceWorker, /void caches\.open/);
 });

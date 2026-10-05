@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateEpfEstimate, EPF_RULES, EPF_RULE_VALIDATION_ISSUES, formatRinggit, getRuleWarnings, parseRinggit, selectRule, validateRulePackages } from '../dist/core/index.js';
+import { calculateEpfEstimate, EPF_RULES, EPF_RULE_VALIDATION_ISSUES, formatRinggit, getRuleWarnings, multiplyRate, parseRinggit, selectRule, sen, validateRulePackages } from '../dist/core/index.js';
 
 test('applies the employer threshold at exactly RM5,000', () => {
   const result = calculateEpfEstimate({ grossMonthlyWage: '5000.00', age: '35', asOf: '2025-01-01' });
@@ -65,6 +65,18 @@ test('parses only exact sen precision', () => {
   assert.equal(parseRinggit('1234.50'), 123450);
   assert.equal(parseRinggit('1234.567'), null);
   assert.equal(parseRinggit('-1.00'), null);
+});
+
+test('parses valid grouping and rejects malformed grouping', () => {
+  assert.equal(parseRinggit('1,234,567.89'), 123456789);
+  assert.equal(parseRinggit('90,071,992,547,409.91'), Number.MAX_SAFE_INTEGER);
+  assert.equal(parseRinggit('90,071,992,547,409.92'), null);
+  for (const malformed of ['1,,2', '12,34', '1,23,456', ',100', '100,']) assert.equal(parseRinggit(malformed), null);
+});
+
+test('uses BigInt intermediates for legacy percentage rounding', () => {
+  const amount = sen(Number.MAX_SAFE_INTEGER);
+  assert.equal(multiplyRate(amount, 11), Number((BigInt(Number.MAX_SAFE_INTEGER) * 11n + 50n) / 100n));
 });
 
 test('bundled rule packages pass governance validation', () => {

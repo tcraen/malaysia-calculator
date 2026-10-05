@@ -9,8 +9,23 @@ export type GovernedTaxSchedule = {
   id: string;
   assessmentYear: number;
   residenceStatus: 'resident';
-  approval: 'approved' | 'provisional' | 'draft';
-  sourceUrl: string;
+  effectiveFrom: string;
+  rounding: 'half-up-per-band-to-sen';
+  approval: {
+    status: 'approved' | 'provisional' | 'draft';
+    reviewedOn?: string;
+    reviewer?: string;
+    role?: string;
+    evidence?: string;
+  };
+  source: {
+    authority: 'LHDN';
+    title: string;
+    url: string;
+    effectiveFrom: string;
+    accessedOn: string;
+    locator: string;
+  };
   bands: readonly TaxBand[];
 };
 
@@ -23,8 +38,9 @@ export type AmortizationRow = {
   closingBalance: Minor;
 };
 
-const MONEY_PATTERN = /^\d+(?:\.\d{1,2})?$/;
+const MONEY_PATTERN = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
 const RATE_PATTERN = /^\d+(?:\.\d{1,4})?$/;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const PPM = 1_000_000n;
 const MONTHS_PER_YEAR = 12n;
 
@@ -33,8 +49,9 @@ function issue(field: string, code: string, message: string): CalculationError {
 }
 
 export function parseMoney(value: string): Minor | null {
-  const normalized = value.trim().replaceAll(',', '');
-  if (!MONEY_PATTERN.test(normalized)) return null;
+  const trimmed = value.trim();
+  if (!MONEY_PATTERN.test(trimmed)) return null;
+  const normalized = trimmed.replaceAll(',', '');
   const [whole = '0', fraction = ''] = normalized.split('.');
   return BigInt(whole) * 100n + BigInt(`${fraction}00`.slice(0, 2));
 }
@@ -67,11 +84,6 @@ function divideFloor(numerator: bigint, denominator: bigint): bigint {
   return numerator / denominator;
 }
 
-function divideCeil(numerator: bigint, denominator: bigint): bigint {
-  if (denominator <= 0n) throw new Error('Denominator must be positive.');
-  return numerator === 0n ? 0n : (numerator + denominator - 1n) / denominator;
-}
-
 function validInteger(value: number, minimum: number, maximum: number): boolean {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 }
@@ -96,6 +108,60 @@ function mergeIssues(...results: readonly CalculationResult<unknown>[]): Calcula
   return results.flatMap((result) => result.ok ? [] : result.issues);
 }
 
+function isValidIsoDate(value: string): boolean {
+  if (!ISO_DATE_PATTERN.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  if (year === undefined || month === undefined || day === undefined) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function isNonEmpty(value: string | undefined): boolean {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function validateTaxSchedule(schedule: GovernedTaxSchedule): CalculationError[] {
+  const approval = schedule?.approval;
+  if (!approval || approval.status !== 'approved') {
+    return [issue('schedule', 'unapproved-schedule', 'This income-tax schedule is not approved. Calculation is blocked.')];
+  }
+  if (!isNonEmpty(schedule.id) || !Number.isSafeInteger(schedule.assessmentYear) || schedule.assessmentYear < 1 || !isValidIsoDate(schedule.effectiveFrom)
+    || !isValidIsoDate(approval.reviewedOn ?? '') || !isNonEmpty(approval.reviewer)
+    || !isNonEmpty(approval.role) || !isNonEmpty(approval.evidence)) {
+    return [issue('schedule', 'incomplete-approval', 'The approved schedule is missing identity, effective-date, or review evidence. Calculation is blocked.')];
+  }
+  const source = schedule.source;
+  if (!source) {
+    return [issue('schedule', 'incomplete-source', 'The schedule is missing consistent official source and effective-date metadata. Calculation is blocked.')];
+  }
+  let sourceUrlValid = false;
+  try {
+    const url = new URL(source.url);
+    sourceUrlValid = url.protocol === 'https:' && (url.hostname === 'hasil.gov.my' || url.hostname.endsWith('.hasil.gov.my'));
+  } catch {
+    sourceUrlValid = false;
+  }
+  if (source.authority !== 'LHDN' || !isNonEmpty(source.title) || !sourceUrlValid || !isValidIsoDate(source.effectiveFrom)
+    || !isValidIsoDate(source.accessedOn) || !isNonEmpty(source.locator) || source.effectiveFrom !== schedule.effectiveFrom) {
+    return [issue('schedule', 'incomplete-source', 'The schedule is missing consistent official source and effective-date metadata. Calculation is blocked.')];
+  }
+  if (schedule.rounding !== 'half-up-per-band-to-sen' || !Array.isArray(schedule.bands) || schedule.bands.length === 0) {
+    return [issue('schedule', 'invalid-tax-bands', 'The schedule must declare rounding and contain a complete progressive band table.')];
+  }
+  let expectedLower = 0n;
+  for (const [index, band] of schedule.bands.entries()) {
+    const isLast = index === schedule.bands.length - 1;
+    if (typeof band?.lower !== 'bigint' || (band.upper !== undefined && typeof band.upper !== 'bigint') || typeof band?.ratePpm !== 'bigint'
+      || band.lower !== expectedLower || band.lower < 0n || band.ratePpm < 0n || band.ratePpm > PPM
+      || (!isLast && band.upper === undefined) || (band.upper !== undefined && band.upper <= band.lower)
+      || (isLast && band.upper !== undefined)) {
+      return [issue('schedule', 'invalid-tax-bands', 'Tax bands must be ordered, contiguous, non-negative, and end in one open band.')];
+    }
+    if (band.upper !== undefined) expectedLower = band.upper;
+  }
+  return [];
+}
+
 function paymentFor(principal: Minor, annualRatePpm: RatePpm, months: number): Minor {
   if (annualRatePpm === 0n) return divideHalfUp(principal, BigInt(months));
   const denominator = PPM * MONTHS_PER_YEAR;
@@ -103,7 +169,9 @@ function paymentFor(principal: Minor, annualRatePpm: RatePpm, months: number): M
   const periods = BigInt(months);
   const basePower = base ** periods;
   const denominatorPower = denominator ** periods;
-  return divideHalfUp(principal * annualRatePpm * basePower, denominator * (basePower - denominatorPower));
+  const formulaPayment = divideHalfUp(principal * annualRatePpm * basePower, denominator * (basePower - denominatorPower));
+  const firstInterest = divideHalfUp(principal * annualRatePpm, denominator);
+  return formulaPayment > firstInterest ? formulaPayment : firstInterest + 1n;
 }
 
 function principalForPayment(payment: Minor, annualRatePpm: RatePpm, months: number): Minor {
@@ -124,9 +192,8 @@ export function calculateProgressiveTax(input: {
   approvedAdditionalTax: string;
   schedule: GovernedTaxSchedule;
 }): CalculationResult<{ chargeableIncome: Minor; taxBeforeRebate: Minor; taxPayable: Minor }> {
-  if (input.schedule.approval !== 'approved') {
-    return { ok: false, issues: [issue('schedule', 'unapproved-schedule', 'This income-tax schedule is not approved. Calculation is blocked.')] };
-  }
+  const scheduleIssues = validateTaxSchedule(input.schedule);
+  if (scheduleIssues.length > 0) return { ok: false, issues: scheduleIssues };
   const incomeResult = validateMoney('aggregateIncome', input.aggregateIncome, true);
   const deductionResult = validateMoney('approvedDeductions', input.approvedDeductions, true);
   const reliefResult = validateMoney('approvedReliefs', input.approvedReliefs, true);
@@ -175,6 +242,7 @@ export function calculateAmortization(input: { principal: string; annualRate: st
     balance = openingBalance - principalPaid;
     totalInterest += interest;
     rows.push({ period, openingBalance, payment, interest, principal: principalPaid, closingBalance: balance });
+    if (balance === 0n) break;
   }
   return { ok: true, value: { scheduledPayment, totalInterest, totalRepayment: principal.value + totalInterest, schedule: rows } };
 }
@@ -183,6 +251,7 @@ export function calculateFlatRate(input: { principal: string; annualRate: string
   totalInterest: Minor;
   totalRepayment: Minor;
   monthlyPayment: Minor;
+  finalPayment: Minor;
   reducingBalancePayment: Minor;
   reducingBalanceInterest: Minor;
 }> {
@@ -195,7 +264,9 @@ export function calculateFlatRate(input: { principal: string; annualRate: string
   const totalRepayment = principal.value + totalInterest;
   const reducing = calculateAmortization(input);
   if (!reducing.ok) return reducing;
-  return { ok: true, value: { totalInterest, totalRepayment, monthlyPayment: divideHalfUp(totalRepayment, BigInt(input.months)), reducingBalancePayment: reducing.value.scheduledPayment, reducingBalanceInterest: reducing.value.totalInterest } };
+  const monthlyPayment = divideFloor(totalRepayment, BigInt(input.months));
+  const finalPayment = totalRepayment - monthlyPayment * BigInt(input.months - 1);
+  return { ok: true, value: { totalInterest, totalRepayment, monthlyPayment, finalPayment, reducingBalancePayment: reducing.value.scheduledPayment, reducingBalanceInterest: reducing.value.totalInterest } };
 }
 
 export function calculateAffordability(input: { monthlyIncome: string; existingCommitments: string; dsrLimit: string; annualRate: string; months: number }): CalculationResult<{
@@ -240,8 +311,22 @@ export function calculateRefinance(input: { balance: string; currentRate: string
   const remainingCurrentCost = current.value.totalRepayment;
   const refinancedCost = replacement.value.totalRepayment + costs.value;
   const netSavings = remainingCurrentCost - refinancedCost;
-  const breakEven = monthlyDifference > 0n ? divideCeil(costs.value, monthlyDifference) : null;
-  return { ok: true, value: { currentPayment: current.value.scheduledPayment, newPayment: replacement.value.scheduledPayment, monthlyDifference, remainingCurrentCost, refinancedCost, netSavings, breakEvenMonths: breakEven === null || breakEven > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(breakEven) } };
+  let cumulativeSavings = 0n;
+  const cumulativeByMonth: bigint[] = [0n];
+  const comparisonMonths = Math.max(current.value.schedule.length, replacement.value.schedule.length);
+  for (let index = 0; index < comparisonMonths; index += 1) {
+    cumulativeSavings += (current.value.schedule[index]?.payment ?? 0n) - (replacement.value.schedule[index]?.payment ?? 0n);
+    cumulativeByMonth.push(cumulativeSavings);
+  }
+  let suffixMinimum = cumulativeByMonth.at(-1) ?? 0n;
+  let breakEvenMonths: number | null = null;
+  for (let month = cumulativeByMonth.length - 1; month >= 0; month -= 1) {
+    const cumulative = cumulativeByMonth[month];
+    if (cumulative === undefined) continue;
+    if (cumulative < suffixMinimum) suffixMinimum = cumulative;
+    if (suffixMinimum >= costs.value) breakEvenMonths = month;
+  }
+  return { ok: true, value: { currentPayment: current.value.scheduledPayment, newPayment: replacement.value.scheduledPayment, monthlyDifference, remainingCurrentCost, refinancedCost, netSavings, breakEvenMonths } };
 }
 
 export function calculateSavings(input: { principal: string; monthlyContribution: string; annualRate: string; months: number; contributionTiming: 'start' | 'end'; mode: 'simple' | 'compound' }): CalculationResult<{
@@ -329,11 +414,18 @@ export function convertUnit(input: { value: string; from: UnitCode; to: UnitCode
 }
 
 export function formatScaled(value: bigint, scale = UNIT_SCALE, maximumDecimals = 6): string {
-  const negative = value < 0n;
-  const absolute = negative ? -value : value;
-  const whole = absolute / scale;
-  const fractionWidth = scale.toString().length - 1;
-  const fraction = (absolute % scale).toString().padStart(fractionWidth, '0').slice(0, maximumDecimals).replace(/0+$/, '');
+  const scaleText = scale.toString();
+  if (!/^10*$/.test(scaleText) || !Number.isSafeInteger(maximumDecimals) || maximumDecimals < 0) throw new Error('Scale must be a positive power of ten and decimal precision must be a non-negative integer.');
+  const fractionWidth = scaleText.length - 1;
+  const removedDecimals = Math.max(0, fractionWidth - maximumDecimals);
+  const divisor = 10n ** BigInt(removedDecimals);
+  const rounded = divideHalfUp(value, divisor);
+  const displayScale = scale / divisor;
+  const negative = rounded < 0n;
+  const absolute = negative ? -rounded : rounded;
+  const whole = absolute / displayScale;
+  const displayWidth = fractionWidth - removedDecimals;
+  const fraction = displayWidth === 0 ? '' : (absolute % displayScale).toString().padStart(displayWidth, '0').replace(/0+$/, '');
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 

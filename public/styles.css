@@ -28,7 +28,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .local-mark { color: var(--muted); font-family: "Trebuchet MS", sans-serif; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; }
 .local-mark::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 8px 1px 0; border-radius: 50%; background: #3a8d59; }
 .quiet-button { border: 1px solid var(--ink); border-radius: 999px; padding: 9px 14px; background: transparent; color: var(--ink); cursor: pointer; font-family: "Trebuchet MS", sans-serif; font-size: 12px; font-weight: 700; }
-.quiet-button:hover { background: var(--ink); color: white; }
+.quiet-button:hover:not(:disabled) { background: var(--ink); color: white; }
+.quiet-button:disabled { opacity: .5; cursor: not-allowed; }
+.footer-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .intro { position: relative; padding: clamp(70px, 10vw, 138px) 0 clamp(58px, 8vw, 110px); overflow: hidden; }
 .intro::after { content: "RM"; position: absolute; z-index: -1; right: 2%; top: 8%; color: rgba(16, 39, 31, .035); font-family: "Trebuchet MS", sans-serif; font-size: clamp(180px, 30vw, 420px); font-weight: 900; line-height: 1; }
 .eyebrow { margin: 0 0 14px; color: var(--rust); font-family: "Trebuchet MS", sans-serif; font-size: 11px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; }
@@ -115,13 +117,17 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 @media print {
   body { background: white; }
   .shell { width: 100%; }
-  .topbar, .intro, .tabs-wrap, footer, .calculator-form, .blocked { display: none !important; }
+  .topbar, .intro, .tabs-wrap, footer, .calculator-form { display: none !important; }
   .tab-panel[hidden] { display: none !important; }
   .tab-panel { padding: 0; }
   .section-heading { margin-bottom: 20px; }
   .catalog-grid { display: block; }
-  .calculator { border: 0; box-shadow: none; padding: 0; }
-  .calculator::before, .card-top { display: none; }
+  .calculator { border: 0; box-shadow: none; padding: 0 0 20px; }
+  .metric, .block-reason, tr { break-inside: avoid; }
+  .calculator::before { display: none; }
   .result.visible { display: block; }
-  details { display: none; }
+  .table-scroll { max-height: none; overflow: visible; }
+  table { white-space: normal; }
+  th { position: static; }
+  details { display: block; }
 }
