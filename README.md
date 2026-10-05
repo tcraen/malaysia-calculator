@@ -84,29 +84,53 @@ pnpm --version
 
 The expected output is `11.9.0`.
 
-## Install, check, build, and run
+## Install, develop, check, build, and start
 
-Run these commands from the repository root:
+Run all commands from the repository root. Install the exact dependency versions recorded in `pnpm-lock.yaml`:
 
 ```bash
-pnpm install
-pnpm run check
-pnpm run build
-pnpm dlx serve dist
+pnpm install --frozen-lockfile
 ```
 
-`pnpm run check` performs the TypeScript no-emit type check and the regression test command. The test command builds first, then runs `node --test test/core.test.mjs`. `pnpm run build` emits compiled JavaScript under `dist` and copies the static files from `public`.
+### Development
 
-The last command serves `dist`. Open the local URL printed by `serve` in a browser. `pnpm dlx` runs the temporary `serve` CLI without adding it to the project's dependencies or changing the application scripts.
+Build the app and serve it locally on port `5173`:
 
-The scripts are intentionally preserved in `package.json`:
+```bash
+pnpm dev
+```
+
+Open <http://127.0.0.1:5173>. The development command builds once before starting the pinned local static server. Restart it after source changes to rebuild `dist`.
+
+### Checks and production-style serving
+
+Run the complete validation command:
+
+```bash
+pnpm check
+```
+
+For a production-style local run, build first and then serve the existing `dist` directory on port `4173`:
+
+```bash
+pnpm build
+pnpm start
+```
+
+Open <http://127.0.0.1:4173>. `pnpm start` only serves the existing build; it does not create or refresh `dist`, so always run `pnpm build` first.
+
+`pnpm check` performs the TypeScript no-emit type check and the regression test command. The test command builds first, then runs `node --test test/core.test.mjs`. `pnpm build` emits compiled JavaScript under `dist` and copies the static files from `public`. Both server workflows use the exact `serve` version installed as a project devDependency.
+
+The scripts in `package.json` are:
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm run build` | Compile TypeScript and copy static assets into `dist`. |
-| `pnpm run typecheck` | Run the TypeScript compiler without emitting files. |
+| `pnpm dev` | Build once, then serve `dist` at `http://127.0.0.1:5173`. |
+| `pnpm start` | Serve the existing `dist` at `http://127.0.0.1:4173`; run `pnpm build` first. |
+| `pnpm build` | Compile TypeScript and copy static assets into `dist`. |
+| `pnpm typecheck` | Run the TypeScript compiler without emitting files. |
 | `pnpm test` | Build and run the Node regression tests. |
-| `pnpm run check` | Run type checking and the full test command. |
+| `pnpm check` | Run type checking and the full test command. |
 
 ## PWA and offline behaviour
 
