@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'my-calc-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SHELL = ['./', './index.html', './styles.css', './manifest.webmanifest', './sw.js', './web/app.js', './core/index.js', './core/calculator.js', './core/money.js', './core/rules.js', './core/scenarios.js', './core/types.js'];
 
 self.addEventListener('install', (event) => {

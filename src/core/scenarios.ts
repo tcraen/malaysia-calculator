@@ -432,8 +432,10 @@ export function formatScaled(value: bigint, scale = UNIT_SCALE, maximumDecimals 
 export const CALCULATOR_CATALOG = [
   { id: 'income-tax', category: 'tax', title: 'Resident income tax', status: 'blocked', reason: 'No approved, versioned LHDN assessment-year band schedule is bundled.' },
   { id: 'epf', category: 'tax', title: 'EPF planning estimate', status: 'provisional', reason: 'Existing percentage baseline only; official Third Schedule lookup remains unapproved.' },
-  { id: 'socso-eis', category: 'tax', title: 'SOCSO & EIS', status: 'blocked', reason: 'Approved PERKESO contribution schedules are not bundled.' },
-  { id: 'stamp-duty', category: 'property', title: 'Property stamp duty', status: 'blocked', reason: 'Statutory instrument tables and legal review are not approved.' },
+  { id: 'socso-eis', category: 'tax', title: 'SOCSO & EIS', status: 'blocked', reason: 'Approved, effective-dated PERKESO Act 4 and Act 800 contribution schedule packages are not bundled.' },
+  { id: 'pcb', category: 'tax', title: 'PCB / MTD', status: 'blocked', reason: 'No approved LHDN computerized calculation specification package is bundled.' },
+  { id: 'sst', category: 'tax', title: 'Sales & service tax (SST)', status: 'blocked', reason: 'No approved effective-dated JKDM classification, rate, and exemption package is bundled.' },
+  { id: 'stamp-duty', category: 'property', title: 'Property stamp duty', status: 'blocked', reason: 'Effective-dated statutory instrument tables and legal review are not approved.' },
   { id: 'loan', category: 'loans', title: 'Reducing-balance loan', status: 'available', reason: 'Generic user-input scenario.' },
   { id: 'flat-rate', category: 'loans', title: 'Flat-rate comparison', status: 'available', reason: 'Generic user-input scenario.' },
   { id: 'refinance', category: 'loans', title: 'Refinance comparison', status: 'available', reason: 'Generic user-input scenario; excludes fees not entered by the user.' },

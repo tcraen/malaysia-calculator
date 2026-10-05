@@ -65,7 +65,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .block-reason { display: grid; gap: 7px; margin-top: 34px; padding: 20px; background: rgba(168, 69, 43, .08); border: 1px solid rgba(168, 69, 43, .28); }
 .block-reason strong { color: var(--rust); font-family: "Trebuchet MS", sans-serif; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; }
 .block-reason span { color: var(--muted); font-family: "Trebuchet MS", sans-serif; font-size: 12px; line-height: 1.55; }
+.block-reason a { width: fit-content; color: var(--forest); font-family: "Trebuchet MS", sans-serif; font-size: 12px; font-weight: 800; text-underline-offset: 3px; }
+.source-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .calculator-form { margin-top: 34px; }
+.auto-note { margin: 18px 0 0; padding-top: 12px; border-top: 1px dashed var(--line); color: var(--muted); font-family: "Trebuchet MS", sans-serif; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.result[aria-busy="true"] { opacity: .6; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 label { display: block; min-width: 0; color: var(--ink); font-family: "Trebuchet MS", sans-serif; font-size: 11px; font-weight: 800; letter-spacing: .03em; }
 label > span { float: right; color: var(--muted); font-weight: 400; }

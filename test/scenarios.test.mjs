@@ -243,9 +243,10 @@ test('unit conversions cover direction, families, negatives, and round trips', (
 
 test('catalog exposes all categories and keeps unsupported statutory scopes blocked', () => {
   assert.deepEqual(new Set(CALCULATOR_CATALOG.map((item) => item.category)), new Set(['tax', 'property', 'loans', 'affordability', 'savings', 'fixed-deposit', 'conversions']));
-  for (const id of ['income-tax', 'socso-eis', 'stamp-duty', 'bnm-fx', 'jkdm-fx']) {
+  for (const id of ['income-tax', 'socso-eis', 'pcb', 'sst', 'stamp-duty', 'bnm-fx', 'jkdm-fx']) {
     assert.equal(CALCULATOR_CATALOG.find((item) => item.id === id)?.status, 'blocked');
   }
+  assert.match(CALCULATOR_CATALOG.find((item) => item.id === 'income-tax')?.reason ?? '', /No approved, versioned LHDN/);
   assert.equal(CALCULATOR_CATALOG.find((item) => item.id === 'epf')?.status, 'provisional');
   assert.ok(CALCULATOR_CATALOG.filter((item) => item.status === 'available').length >= 7);
 });
@@ -260,24 +261,42 @@ test('built UI includes accessible tab, result, blocked-state, responsive, and p
   assert.equal((html.match(/role="tab"/g) ?? []).length, 7);
   assert.equal((html.match(/role="tabpanel"/g) ?? []).length, 7);
   assert.ok((html.match(/aria-live="polite"/g) ?? []).length >= 8);
-  assert.ok((html.match(/Blocked ·/g) ?? []).length >= 4);
-  for (const blockedScope of ['Resident income tax', 'SOCSO, EIS &amp; net pay', 'Cash required &amp; stamp duty', 'BNM &amp; JKDM currency']) {
+  assert.ok((html.match(/Blocked ·/g) ?? []).length >= 5);
+  for (const blockedScope of ['Resident income tax', 'SOCSO, EIS &amp; PCB', 'Sales &amp; service tax (SST)', 'Cash required &amp; stamp duty', 'BNM &amp; JKDM currency']) {
     assert.ok(html.includes(blockedScope), `Expected visible blocked scope: ${blockedScope}`);
   }
+  for (const officialUrl of ['hasil.gov.my/en/eduzone/tax-brochure/', 'perkeso.gov.my/?view=article', 'calcpcbplus.hasil.gov.my/', 'mysst.customs.gov.my/', 'stamps.hasil.gov.my/stamps/main/faq', 'bnm.gov.my/exchange-rates', 'webcor.customs.gov.my/cgi-bin/exchange.cgi']) {
+    assert.ok(html.includes(officialUrl), `Expected direct official source link: ${officialUrl}`);
+  }
+  assert.equal((html.match(/class="auto-note"/g) ?? []).length, 8);
+  assert.doesNotMatch(html, /class="calculate"/);
+  for (const defaultValue of ['5,000.00', '350,000.00', '50,000.00', '250,000.00', '8,000.00', '10,000.00', '25,000.00']) {
+    assert.match(html, new RegExp(`value="${defaultValue.replace(/[,.]/g, '\\$&')}"`));
+  }
+  assert.match(html, /id="tab-loans"[^>]*aria-selected="true"[^>]*tabindex="0"/);
+  assert.match(html, /id="panel-loans"[^>]*data-panel="loans">/);
+  assert.match(html, /id="panel-tax"[^>]*hidden/);
+  assert.match(html, /Estimate · source-reviewed/);
+  assert.match(html, /not an official Third Schedule determination or legal approval/);
+  assert.match(html, /repository has no exact, source-dated LHDN assessment-year bands/);
   assert.match(html, /Skip to calculators/);
   assert.match(html, /id="export-button"[^>]*disabled/);
   assert.match(css, /@media \(max-width: 500px\)/);
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /@media print/);
+  assert.match(css, /\.auto-note/);
   assert.doesNotMatch(css, /\.blocked \{ display: none !important; \}/);
   assert.match(app, /ArrowRight/);
   assert.match(app, /history\.replaceState/);
   assert.match(app, /aria-atomic/);
-  assert.match(app, /firstInvalid\?\.focus/);
+  assert.match(app, /AUTO_CALCULATE_DELAY_MS = 300/);
+  assert.match(app, /setTimeout\(\(\) => calculate\(false\), AUTO_CALCULATE_DELAY_MS\)/);
+  assert.match(app, /calculate\(false\)/);
+  assert.match(app, /focusValidationErrors/);
   assert.match(app, /latestResultByTab/);
   assert.match(app, /MYCALC estimate export/);
   assert.match(app, /beforeprint/);
-  assert.match(serviceWorker, /`\$\{CACHE_PREFIX\}v4`/);
+  assert.match(serviceWorker, /`\$\{CACHE_PREFIX\}v5`/);
   assert.match(serviceWorker, /requestUrl\.origin !== self\.location\.origin/);
   assert.match(serviceWorker, /if \(response\.ok\)/);
   assert.doesNotMatch(serviceWorker, /void caches\.open/);

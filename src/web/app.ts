@@ -27,7 +27,7 @@ function required<T extends Element>(selector: string): T {
 }
 
 function activePanel(): HTMLElement {
-  return panels.get(tabFromHash()) ?? required<HTMLElement>('#panel-tax');
+  return panels.get(tabFromHash()) ?? required<HTMLElement>('#panel-loans');
 }
 
 function updateExportAvailability(): void {
@@ -64,7 +64,7 @@ for (const [index, tab] of tabs.entries()) {
 
 function tabFromHash(): TabId {
   const candidate = window.location.hash.slice(1);
-  return tabIds.includes(candidate as TabId) ? candidate as TabId : 'tax';
+  return tabIds.includes(candidate as TabId) ? candidate as TabId : 'loans';
 }
 activateTab(tabFromHash(), { history: false });
 window.addEventListener('hashchange', () => activateTab(tabFromHash(), { history: false }));
@@ -152,6 +152,8 @@ function clearLatestResult(target: HTMLElement): void {
   if (latestResultByTab.get(id) === target) latestResultByTab.delete(id);
 }
 
+let focusValidationErrors = false;
+
 function renderErrors(form: HTMLFormElement, target: HTMLElement, issues: readonly CalculationError[]): void {
   clearValidation(form);
   clearLatestResult(target);
@@ -172,8 +174,10 @@ function renderErrors(form: HTMLFormElement, target: HTMLElement, issues: readon
   target.className = 'result result-error visible';
   target.replaceChildren(heading, list);
   updateExportAvailability();
-  const firstInvalid = form.querySelector<HTMLElement>('[aria-invalid="true"]');
-  firstInvalid?.focus();
+  if (focusValidationErrors) {
+    const firstInvalid = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+    firstInvalid?.focus();
+  }
 }
 function metric(label: string, value: string, featured = false): HTMLElement {
   const row = document.createElement('div');
@@ -198,20 +202,36 @@ function renderMetrics(form: HTMLFormElement, target: HTMLElement, rows: readonl
   latestResultByTab.set(resultTab(target), target);
   updateExportAvailability();
 }
+const AUTO_CALCULATE_DELAY_MS = 300;
+
 function bind(formId: string, targetId: string, handler: (form: HTMLFormElement, target: HTMLElement) => void): void {
   const form = required<HTMLFormElement>(`#${formId}`);
   const target = required<HTMLElement>(`#${targetId}`);
+  let timer: number | undefined;
+
+  const calculate = (focusErrors: boolean): void => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = undefined;
+    focusValidationErrors = focusErrors;
+    try {
+      handler(form, target);
+    } finally {
+      focusValidationErrors = false;
+      target.removeAttribute('aria-busy');
+    }
+  };
+
   form.addEventListener('input', () => {
     clearValidation(form);
-    clearLatestResult(target);
-    target.className = 'result';
-    target.replaceChildren();
-    updateExportAvailability();
+    target.setAttribute('aria-busy', 'true');
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = window.setTimeout(() => calculate(false), AUTO_CALCULATE_DELAY_MS);
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    handler(form, target);
+    calculate(true);
   });
+  calculate(false);
 }
 
 bind('epf-form', 'epf-result', (form, target) => {
