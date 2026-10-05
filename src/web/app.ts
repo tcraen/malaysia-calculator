@@ -1,219 +1,244 @@
-import { calculateEpfEstimate, formatRinggit } from '../core/index.js';
-import type { EpfEstimate, ValidationIssue } from '../core/index.js';
+import {
+  calculateAffordability,
+  calculateAmortization,
+  calculateEpfEstimate,
+  calculateFixedDeposit,
+  calculateFlatRate,
+  calculateRefinance,
+  calculateSavings,
+  convertUnit,
+  formatMoney,
+  formatRinggit,
+  formatScaled,
+} from '../core/index.js';
+import type { CalculationError, UnitCode } from '../core/index.js';
 
-const form = document.querySelector<HTMLFormElement>('#calculator-form');
-const result = document.querySelector<HTMLElement>('#result');
-const emptyState = document.querySelector<HTMLElement>('#empty-state');
-const ruleMeta = document.querySelector<HTMLElement>('#rule-meta');
-const installButton = document.querySelector<HTMLButtonElement>('#install-button');
-const printButton = document.querySelector<HTMLButtonElement>('#print-button');
-const exportButton = document.querySelector<HTMLButtonElement>('#export-button');
+type TabId = 'tax' | 'property' | 'loans' | 'affordability' | 'savings' | 'fixed-deposit' | 'conversions';
+const tabIds: readonly TabId[] = ['tax', 'property', 'loans', 'affordability', 'savings', 'fixed-deposit', 'conversions'];
+const tabs = tabIds.map((id) => required<HTMLButtonElement>(`#tab-${id}`));
+const panels = new Map(tabIds.map((id) => [id, required<HTMLElement>(`#panel-${id}`)]));
 
-if (!form || !result || !emptyState || !ruleMeta || !installButton || !printButton || !exportButton) throw new Error('Calculator shell is missing required elements.');
-const calculatorForm = form;
-const resultPanel = result;
-const emptyPanel = emptyState;
-const ruleMetaLabel = ruleMeta;
-const installCta = installButton;
-const printCta = printButton;
-const exportCta = exportButton;
-const fields = ['grossMonthlyWage', 'age', 'asOf'] as const;
-type InputField = (typeof fields)[number];
-const inputs = new Map<InputField, HTMLInputElement>();
-for (const field of fields) {
-  const input = calculatorForm.elements.namedItem(field);
-  if (!(input instanceof HTMLInputElement)) throw new Error(`Missing input: ${field}`);
-  inputs.set(field, input);
-  input.addEventListener('input', () => clearFieldError(field));
+function required<T extends Element>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing required element: ${selector}`);
+  return element;
 }
 
-let latestEstimate: Extract<EpfEstimate, { ok: true }> | null = null;
-let deferredInstall: BeforeInstallPromptEvent | null = null;
-calculatorForm.noValidate = true;
+function activateTab(id: TabId, options: { focus?: boolean; history?: boolean } = {}): void {
+  for (const tab of tabs) {
+    const selected = tab.dataset.tab === id;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+  }
+  for (const [panelId, panel] of panels) panel.hidden = panelId !== id;
+  if (options.focus) required<HTMLButtonElement>(`#tab-${id}`).focus();
+  if (options.history !== false && window.location.hash !== `#${id}`) history.replaceState(null, '', `#${id}`);
+}
 
+for (const [index, tab] of tabs.entries()) {
+  tab.addEventListener('click', () => activateTab(tab.dataset.tab as TabId));
+  tab.addEventListener('keydown', (event) => {
+    let next = index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    const nextId = tabIds[next];
+    if (nextId) activateTab(nextId, { focus: true });
+  });
+}
+
+function tabFromHash(): TabId {
+  const candidate = window.location.hash.slice(1);
+  return tabIds.includes(candidate as TabId) ? candidate as TabId : 'tax';
+}
+activateTab(tabFromHash(), { history: false });
+window.addEventListener('hashchange', () => activateTab(tabFromHash(), { history: false }));
+
+let deferredInstall: BeforeInstallPromptEvent | null = null;
+const installButton = required<HTMLButtonElement>('#install-button');
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   deferredInstall = event as BeforeInstallPromptEvent;
-  installCta.hidden = false;
+  installButton.hidden = false;
 });
-installCta.addEventListener('click', async () => {
+installButton.addEventListener('click', async () => {
   if (!deferredInstall) return;
   await deferredInstall.prompt();
   deferredInstall = null;
-  installCta.hidden = true;
+  installButton.hidden = true;
 });
-printCta.addEventListener('click', () => window.print());
-exportCta.addEventListener('click', () => {
-  if (!latestEstimate) return;
-  const content = buildExportSummary(latestEstimate);
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `my-calc-epf-estimate-${latestEstimate.input.asOf}.txt`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-});
+required<HTMLButtonElement>('#print-button').addEventListener('click', () => window.print());
 
-calculatorForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const formData = new FormData(calculatorForm);
-  const estimate = calculateEpfEstimate({
-    grossMonthlyWage: String(formData.get('grossMonthlyWage') ?? ''),
-    age: String(formData.get('age') ?? ''),
-    asOf: String(formData.get('asOf') ?? ''),
+function text(form: HTMLFormElement, name: string): string {
+  return String(new FormData(form).get(name) ?? '');
+}
+function integer(form: HTMLFormElement, name: string): number {
+  return Number(text(form, name));
+}
+function clearValidation(form: HTMLFormElement): void {
+  for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[aria-invalid="true"]')) {
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-errormessage');
+  }
+}
+function renderErrors(form: HTMLFormElement, target: HTMLElement, issues: readonly CalculationError[]): void {
+  clearValidation(form);
+  const heading = document.createElement('strong');
+  heading.textContent = 'Check these inputs';
+  const list = document.createElement('ul');
+  for (const [index, current] of issues.entries()) {
+    const field = form.elements.namedItem(current.field);
+    const item = document.createElement('li');
+    item.id = `${form.id}-${current.field}-error-${index}`;
+    item.textContent = current.message;
+    if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-errormessage', item.id);
+    }
+    list.append(item);
+  }
+  target.className = 'result result-error visible';
+  target.replaceChildren(heading, list);
+}
+function metric(label: string, value: string, featured = false): HTMLElement {
+  const row = document.createElement('div');
+  row.className = featured ? 'metric featured' : 'metric';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const amount = document.createElement('strong');
+  amount.textContent = value;
+  row.append(name, amount);
+  return row;
+}
+function renderMetrics(form: HTMLFormElement, target: HTMLElement, rows: readonly [string, string, boolean?][], note: string): void {
+  clearValidation(form);
+  const grid = document.createElement('div');
+  grid.className = 'metrics';
+  for (const [label, value, featured] of rows) grid.append(metric(label, value, featured));
+  const explanation = document.createElement('p');
+  explanation.className = 'result-note';
+  explanation.textContent = note;
+  target.className = 'result visible';
+  target.replaceChildren(grid, explanation);
+}
+function bind(formId: string, targetId: string, handler: (form: HTMLFormElement, target: HTMLElement) => void): void {
+  const form = required<HTMLFormElement>(`#${formId}`);
+  const target = required<HTMLElement>(`#${targetId}`);
+  form.addEventListener('input', () => clearValidation(form));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    handler(form, target);
   });
-  render(estimate);
+}
+
+bind('epf-form', 'epf-result', (form, target) => {
+  const result = calculateEpfEstimate({ grossMonthlyWage: text(form, 'grossMonthlyWage').replaceAll(',', ''), age: text(form, 'age'), asOf: text(form, 'asOf') });
+  if (!result.ok) return renderErrors(form, target, result.issues.map((item) => ({ field: item.field, code: item.code, message: item.message })));
+  renderMetrics(form, target, [
+    ['Employee share', formatRinggit(result.employeeContribution)],
+    ['Employer share', formatRinggit(result.employerContribution)],
+    ['Estimated total', formatRinggit(result.totalContribution), true],
+  ], `${result.rule.id} · ${result.rule.review.status} · Official Third Schedule table lookup is not implemented.`);
 });
 
-function createElement<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (text !== undefined) element.textContent = text;
-  return element;
-}
-
-function list(items: readonly string[]): HTMLUListElement {
-  const element = createElement('ul');
-  for (const item of items) element.append(createElement('li', item));
-  return element;
-}
-
-function clearFieldError(field: InputField): void {
-  const input = inputs.get(field);
-  const message = document.querySelector<HTMLElement>(`#${field}-error`);
-  if (!input || !message) return;
-  input.removeAttribute('aria-invalid');
-  message.hidden = true;
-  message.textContent = '';
-}
-
-function showFieldError(field: InputField, messageText: string): void {
-  const input = inputs.get(field);
-  const message = document.querySelector<HTMLElement>(`#${field}-error`);
-  if (!input || !message) return;
-  input.setAttribute('aria-invalid', 'true');
-  message.hidden = false;
-  message.textContent = messageText;
-}
-
-function resetFieldErrors(): void {
-  for (const field of fields) clearFieldError(field);
-}
-
-function renderIssues(issues: readonly ValidationIssue[]): void {
-  const panel = createElement('div');
-  panel.className = 'error-panel';
-  panel.setAttribute('role', 'alert');
-  panel.append(createElement('h2', 'Check your inputs'));
-  const fieldIssues = new Set<string>();
-  for (const current of issues) {
-    if (current.severity !== 'error' || !fields.includes(current.field as InputField)) continue;
-    if (fieldIssues.has(current.field)) continue;
-    fieldIssues.add(current.field);
-    showFieldError(current.field as InputField, current.message);
+bind('loan-form', 'loan-result', (form, target) => {
+  const result = calculateAmortization({ principal: text(form, 'principal'), annualRate: text(form, 'annualRate'), months: integer(form, 'months') });
+  if (!result.ok) return renderErrors(form, target, result.issues);
+  renderMetrics(form, target, [
+    ['Scheduled monthly payment', formatMoney(result.value.scheduledPayment), true],
+    ['Total interest', formatMoney(result.value.totalInterest)],
+    ['Total repayment', formatMoney(result.value.totalRepayment)],
+    ['Final payment', formatMoney(result.value.schedule.at(-1)?.payment ?? 0n)],
+  ], 'Monthly-rest reducing-balance illustration. The final payment absorbs sen-rounding residue.');
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = `View ${result.value.schedule.length}-month amortization schedule`;
+  const scroll = document.createElement('div');
+  scroll.className = 'table-scroll';
+  const table = document.createElement('table');
+  table.innerHTML = '<thead><tr><th>Month</th><th>Opening</th><th>Payment</th><th>Interest</th><th>Principal</th><th>Closing</th></tr></thead>';
+  const body = document.createElement('tbody');
+  for (const row of result.value.schedule) {
+    const tr = document.createElement('tr');
+    for (const value of [String(row.period), formatMoney(row.openingBalance), formatMoney(row.payment), formatMoney(row.interest), formatMoney(row.principal), formatMoney(row.closingBalance)]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.append(td);
+    }
+    body.append(tr);
   }
-  const summary = createElement('ul');
-  for (const current of issues) {
-    const item = createElement('li');
-    item.append(createElement('strong', `${current.field}: `), document.createTextNode(current.message));
-    summary.append(item);
-  }
-  panel.append(summary);
-  resultPanel.replaceChildren(panel);
-}
+  table.append(body);
+  scroll.append(table);
+  details.append(summary, scroll);
+  target.append(details);
+});
 
-function renderWarnings(estimate: Extract<EpfEstimate, { ok: true }>): HTMLElement {
-  const panel = createElement('div');
-  panel.className = 'warnings';
-  panel.append(createElement('h3', 'Warnings & assumptions'));
-  panel.append(list(estimate.warnings.map((warning) => warning.message)));
-  const scope = createElement('div');
-  scope.className = 'scope-summary';
-  scope.append(createElement('h3', 'Supported scope and member assumptions'));
-  scope.append(createElement('h4', 'Supported'));
-  scope.append(list(estimate.rule.scope.supported));
-  scope.append(createElement('h4', 'Assumptions'));
-  scope.append(list(estimate.rule.assumptions));
-  scope.append(createElement('h4', 'Not supported'));
-  scope.append(list(estimate.rule.scope.excluded));
-  panel.append(scope);
-  return panel;
-}
+bind('flat-form', 'flat-result', (form, target) => {
+  const result = calculateFlatRate({ principal: text(form, 'principal'), annualRate: text(form, 'annualRate'), months: integer(form, 'months') });
+  if (!result.ok) return renderErrors(form, target, result.issues);
+  renderMetrics(form, target, [
+    ['Flat monthly payment', formatMoney(result.value.monthlyPayment), true],
+    ['Flat total interest', formatMoney(result.value.totalInterest)],
+    ['Reducing-balance payment', formatMoney(result.value.reducingBalancePayment)],
+    ['Reducing-balance interest', formatMoney(result.value.reducingBalanceInterest)],
+  ], 'Same entered nominal rate and term; fees and product-specific effective-rate disclosures are excluded.');
+});
 
-function render(estimate: EpfEstimate): void {
-  emptyPanel.hidden = true;
-  resultPanel.hidden = false;
-  resetFieldErrors();
-  latestEstimate = null;
-  printCta.hidden = true;
-  exportCta.hidden = true;
-  if (!estimate.ok) {
-    ruleMetaLabel.textContent = 'Input needs attention';
-    renderIssues(estimate.issues);
-    return;
-  }
+bind('refinance-form', 'refinance-result', (form, target) => {
+  const result = calculateRefinance({ balance: text(form, 'balance'), currentRate: text(form, 'currentRate'), currentMonths: integer(form, 'currentMonths'), newRate: text(form, 'newRate'), newMonths: integer(form, 'newMonths'), costs: text(form, 'costs') });
+  if (!result.ok) return renderErrors(form, target, result.issues);
+  renderMetrics(form, target, [
+    ['Current monthly payment', formatMoney(result.value.currentPayment)],
+    ['New monthly payment', formatMoney(result.value.newPayment), true],
+    ['Monthly difference', formatMoney(result.value.monthlyDifference)],
+    ['Net lifetime savings', formatMoney(result.value.netSavings)],
+    ['Cost break-even', result.value.breakEvenMonths === null ? 'Not reached' : `${result.value.breakEvenMonths} months`],
+  ], 'Compares entered cash flows only. Lock-ins, legal fees, valuation, insurance, rebates, and settlement terms are excluded unless included in costs.');
+});
 
-  latestEstimate = estimate;
-  printCta.hidden = false;
-  exportCta.hidden = false;
-  ruleMetaLabel.textContent = `${estimate.rule.id} · effective ${estimate.rule.effectiveFrom}`;
-  const content = document.createDocumentFragment();
-  const hero = createElement('div');
-  hero.className = 'result-hero';
-  hero.append(createElement('span', 'Estimated monthly total'), createElement('strong', formatRinggit(estimate.totalContribution)), createElement('span', 'Employee + employer contributions'));
-  content.append(hero);
+bind('affordability-form', 'affordability-result', (form, target) => {
+  const result = calculateAffordability({ monthlyIncome: text(form, 'monthlyIncome'), existingCommitments: text(form, 'existingCommitments'), dsrLimit: text(form, 'dsrLimit'), annualRate: text(form, 'annualRate'), months: integer(form, 'months') });
+  if (!result.ok) return renderErrors(form, target, result.issues);
+  renderMetrics(form, target, [
+    ['Current DSR', `${formatScaled(result.value.currentDsrPpm, 10_000n, 2)}%`],
+    ['Maximum debt payments', formatMoney(result.value.maximumDebtPayment)],
+    ['Available new payment', formatMoney(result.value.availablePayment), true],
+    ['Indicative principal', formatMoney(result.value.indicativePrincipal)],
+  ], 'A user-defined planning scenario, not a universal lender threshold, credit assessment, or approval prediction.');
+});
 
-  const breakdown = createElement('div');
-  breakdown.className = 'breakdown';
-  for (const line of estimate.breakdown) {
-    const row = createElement('div');
-    row.className = `breakdown-row ${line.kind}`;
-    const description = createElement('div');
-    description.append(createElement('strong', line.label), createElement('small', line.formula));
-    row.append(description, createElement('strong', formatRinggit(line.amount)));
-    breakdown.append(row);
-  }
-  content.append(breakdown, renderWarnings(estimate));
-  const source = createElement('p');
-  source.className = 'source-note';
-  source.append(document.createTextNode('Source: '));
-  const sourceLink = createElement('a', estimate.rule.source.title);
-  sourceLink.href = estimate.rule.source.url;
-  sourceLink.target = '_blank';
-  sourceLink.rel = 'noreferrer';
-  source.append(sourceLink, document.createTextNode(` · accessed ${estimate.rule.source.accessedOn} · review ${estimate.rule.review.status}`));
-  content.append(source);
-  resultPanel.replaceChildren(content);
-}
+bind('savings-form', 'savings-result', (form, target) => {
+  const timing = text(form, 'contributionTiming') === 'start' ? 'start' : 'end';
+  const mode = text(form, 'mode') === 'simple' ? 'simple' : 'compound';
+  const result = calculateSavings({ principal: text(form, 'principal'), monthlyContribution: text(form, 'monthlyContribution'), annualRate: text(form, 'annualRate'), months: integer(form, 'months'), contributionTiming: timing, mode });
+  if (!result.ok) return renderErrors(form, target, result.issues);
+  renderMetrics(form, target, [
+    ['Your contributions', formatMoney(result.value.contributions)],
+    ['Estimated growth', formatMoney(result.value.growth)],
+    ['Projected balance', formatMoney(result.value.balance), true],
+  ], `${mode === 'compound' ? 'Monthly compounding' : 'Simple interest'} with contributions at the ${timing} of each month. Nominal rate; no guarantee.`);
+});
 
-function buildExportSummary(estimate: Extract<EpfEstimate, { ok: true }>): string {
-  const lines = [
-    'Malaysia Calculator — EPF planning estimate',
-    `Effective date: ${estimate.input.asOf}`,
-    `Gross monthly wage: ${formatRinggit(estimate.input.grossMonthlyWage)}`,
-    `Member age: ${estimate.input.age}`,
-    `Rule package: ${estimate.rule.id}`,
-    `Rule effective from: ${estimate.rule.effectiveFrom}`,
-    `Rule review status: ${estimate.rule.review.status}`,
-    '',
-    'Breakdown:',
-    ...estimate.breakdown.map((line) => `- ${line.label}: ${formatRinggit(line.amount)} (${line.formula})`),
-    '',
-    'Warnings:',
-    ...estimate.warnings.map((warning) => `- ${warning.message}`),
-    '',
-    'Supported scope:',
-    ...estimate.rule.scope.supported.map((item) => `- ${item}`),
-    '',
-    'Member assumptions:',
-    ...estimate.rule.assumptions.map((item) => `- ${item}`),
-    '',
-    'Excluded scope:',
-    ...estimate.rule.scope.excluded.map((item) => `- ${item}`),
-    '',
-    `Source: ${estimate.rule.source.title} (${estimate.rule.source.url}), accessed ${estimate.rule.source.accessedOn}`,
-    'This is an estimate, not an official KWSP determination.',
-  ];
-  return `${lines.join('\n')}\n`;
-}
+bind('fd-form', 'fd-result', (form, target) => {
+  const basis = integer(form, 'dayCountBasis') === 366 ? 366 : 365;
+  const result = calculateFixedDeposit({ principal: text(form, 'principal'), annualRate: text(form, 'annualRate'), tenureDays: integer(form, 'tenureDays'), dayCountBasis: basis });
+  if (!result.ok) return renderErrors(form, target, result.issues);
+  renderMetrics(form, target, [
+    ['Estimated interest', formatMoney(result.value.interest)],
+    ['Maturity value', formatMoney(result.value.maturityValue), true],
+  ], `Simple interest using entered days ÷ ${basis}. Verify the bank's current disclosure, payout convention, and product terms.`);
+});
+
+const unitLabels: Readonly<Record<UnitCode, string>> = { m: 'm', km: 'km', cm: 'cm', ft: 'ft', in: 'in', kg: 'kg', g: 'g', lb: 'lb', c: '°C', f: '°F', k: 'K' };
+bind('units-form', 'units-result', (form, target) => {
+  const from = text(form, 'from') as UnitCode;
+  const to = text(form, 'to') as UnitCode;
+  const result = convertUnit({ value: text(form, 'value'), from, to });
+  if (!result.ok) return renderErrors(form, target, result.issues);
+  renderMetrics(form, target, [['Converted value', `${formatScaled(result.value.scaledValue)} ${unitLabels[to]}`, true]], `${text(form, 'value')} ${unitLabels[from]} converted with a fixed mathematical factor.`);
+});
 
 type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void> };

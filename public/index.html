@@ -3,39 +3,92 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1220">
-  <meta name="description" content="Explainable Malaysia EPF planning estimate with versioned rules.">
+  <meta name="theme-color" content="#10271f">
+  <meta name="description" content="Local-first Malaysian personal-finance calculators with visible assumptions and blocked unsupported statutory tables.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./styles.css">
-  <title>Malaysia Calculator · EPF estimate</title>
+  <title>MYCALC · Calculator catalog</title>
 </head>
 <body>
+  <a class="skip-link" href="#catalog">Skip to calculators</a>
   <main class="shell">
     <header class="topbar">
-      <a class="brand" href="./">MY<span>CALC</span></a>
-      <button id="install-button" class="text-button" type="button" hidden>Install app</button>
+      <a class="brand" href="#tax" aria-label="MYCALC home">MY<span>CALC</span></a>
+      <div class="top-actions"><span class="local-mark">Local calculations</span><button id="install-button" class="quiet-button" type="button" hidden>Install app</button></div>
     </header>
-    <section class="intro">
-      <p class="eyebrow">Calculator foundation · v0.2</p>
-      <h1>Make payroll assumptions visible.</h1>
-      <p class="lede">A governed EPF planning estimate with versioned rules, sen-safe arithmetic, and an audit-friendly breakdown.</p>
+
+    <section class="intro" aria-labelledby="page-title">
+      <p class="eyebrow">Malaysia planning toolkit · catalog preview</p>
+      <h1 id="page-title">The numbers,<br><em>without the guesswork.</em></h1>
+      <p class="lede">Private, local-first planning tools. You enter every financial rate; statutory calculators calculate only when an approved, sourced rule package exists.</p>
     </section>
-    <section class="workspace">
-      <form id="calculator-form" class="card form-card" aria-describedby="scope-note">
-        <div class="card-heading"><div><p class="eyebrow">EPF planning estimate</p><h2>Monthly contribution</h2></div><span class="status-dot">Offline-ready</span></div>
-        <label for="grossMonthlyWage">Gross monthly wage (RM)<input id="grossMonthlyWage" name="grossMonthlyWage" inputmode="decimal" placeholder="5000.00" aria-describedby="grossMonthlyWage-error" required><p id="grossMonthlyWage-error" class="field-error" role="alert" hidden></p></label>
-        <label for="age">Employee age<input id="age" name="age" inputmode="numeric" type="number" min="16" max="100" placeholder="35" aria-describedby="age-error" required><p id="age-error" class="field-error" role="alert" hidden></p></label>
-        <label for="asOf">Rules as of<input id="asOf" name="asOf" type="date" value="2025-01-01" aria-describedby="asOf-error" required><p id="asOf-error" class="field-error" role="alert" hidden></p></label>
-        <button class="primary-button" type="submit">Calculate estimate <span>→</span></button>
-        <p id="scope-note" class="form-note">Supported input: monthly gross wage, whole-year member age, and a governed effective date. This estimate does not implement the full Third Schedule, special member categories, or payroll filing.</p>
-      </form>
-      <section class="card result-card" aria-live="polite" aria-labelledby="rule-meta">
-        <div class="card-heading"><div><p class="eyebrow">Result</p><h2 id="rule-meta">Ready when you are</h2></div><div class="result-actions"><button id="print-button" class="text-button" type="button" hidden>Print</button><button id="export-button" class="text-button" type="button" hidden>Export summary</button></div></div>
-        <div id="empty-state" class="empty-state"><div class="empty-mark">RM</div><p>Enter a wage and date to see the contribution path.</p></div>
-        <div id="result" hidden></div>
+
+    <nav id="catalog" class="tabs-wrap" aria-label="Calculator categories">
+      <div class="tabs" role="tablist" aria-label="Calculator categories">
+        <button id="tab-tax" role="tab" aria-selected="true" aria-controls="panel-tax" tabindex="0" data-tab="tax">Tax &amp; payroll</button>
+        <button id="tab-property" role="tab" aria-selected="false" aria-controls="panel-property" tabindex="-1" data-tab="property">Property</button>
+        <button id="tab-loans" role="tab" aria-selected="false" aria-controls="panel-loans" tabindex="-1" data-tab="loans">Loans</button>
+        <button id="tab-affordability" role="tab" aria-selected="false" aria-controls="panel-affordability" tabindex="-1" data-tab="affordability">Affordability</button>
+        <button id="tab-savings" role="tab" aria-selected="false" aria-controls="panel-savings" tabindex="-1" data-tab="savings">Savings</button>
+        <button id="tab-fixed-deposit" role="tab" aria-selected="false" aria-controls="panel-fixed-deposit" tabindex="-1" data-tab="fixed-deposit">Fixed deposit</button>
+        <button id="tab-conversions" role="tab" aria-selected="false" aria-controls="panel-conversions" tabindex="-1" data-tab="conversions">Conversions</button>
+      </div>
+    </nav>
+
+    <div class="panels">
+      <section id="panel-tax" class="tab-panel" role="tabpanel" aria-labelledby="tab-tax" data-panel="tax">
+        <header class="section-heading"><p class="eyebrow">01 · Tax &amp; payroll</p><h2>Governed rules only.</h2><p>Statutory tables fail closed until locally bundled sources and review records are approved.</p></header>
+        <div class="catalog-grid">
+          <article class="calculator blocked"><div class="card-top"><span class="status blocked-status">Blocked · schedule missing</span><span class="index">T01</span></div><h3>Resident income tax</h3><p>The progressive engine is ready, but no approved versioned LHDN assessment-year bands exist in this repository.</p><div class="block-reason"><strong>No estimate produced</strong><span>Resident bands, reliefs, rebates, category treatment, and rounding need reviewer approval.</span></div></article>
+          <article class="calculator"><div class="card-top"><span class="status provisional">Provisional rules</span><span class="index">T02</span></div><h3>EPF planning estimate</h3><p>Preserved percentage baseline. This is not an official Third Schedule determination.</p>
+            <form id="epf-form" class="calculator-form" novalidate>
+              <div class="fields"><label>Gross monthly wage <span>RM</span><input name="grossMonthlyWage" inputmode="decimal" placeholder="5,000.00" required></label><label>Whole-year age<input name="age" type="number" min="16" max="100" placeholder="35" required></label><label>Rules as of<input name="asOf" type="date" value="2025-01-01" required></label></div>
+              <button class="calculate" type="submit">Calculate EPF estimate</button>
+            </form><div id="epf-result" class="result" aria-live="polite"></div>
+          </article>
+          <article class="calculator blocked"><div class="card-top"><span class="status blocked-status">Blocked · tables missing</span><span class="index">T03</span></div><h3>SOCSO, EIS &amp; net pay</h3><p>Approved PERKESO schedules are not bundled. PCB/MTD also remains a separately blocked statutory scope.</p><div class="block-reason"><strong>No inferred percentages</strong><span>Official wage rows, category branches, ceilings, and payroll sequencing are required.</span></div></article>
+        </div>
       </section>
-    </section>
-    <footer><span>Rules are versioned and explainable by design.</span><a href="https://www.kwsp.gov.my/member/overview/contribution" target="_blank" rel="noreferrer">View source guidance ↗</a></footer>
+
+      <section id="panel-property" class="tab-panel" role="tabpanel" aria-labelledby="tab-property" data-panel="property" hidden>
+        <header class="section-heading"><p class="eyebrow">02 · Property</p><h2>Legal tables stay locked.</h2><p>Property statutory amounts need instrument-specific, effective-dated rules.</p></header>
+        <div class="catalog-grid one"><article class="calculator blocked"><div class="card-top"><span class="status blocked-status">Blocked · legal review</span><span class="index">P01</span></div><h3>Cash required &amp; stamp duty</h3><p>No transfer or loan-instrument duty is estimated because approved statutory bands and exemption handling are absent.</p><div class="block-reason"><strong>Not replaced with common online rates</strong><span>Dutiable value, instrument type, execution date, exemptions, and remissions must be governed.</span></div></article></div>
+      </section>
+
+      <section id="panel-loans" class="tab-panel" role="tabpanel" aria-labelledby="tab-loans" data-panel="loans" hidden>
+        <header class="section-heading"><p class="eyebrow">03 · Loans</p><h2>Compare the mechanics.</h2><p>Generic monthly-rest illustrations using only your inputs; not a lender quote or approval.</p></header>
+        <div class="catalog-grid">
+          <article class="calculator"><div class="card-top"><span class="status scenario">User scenario</span><span class="index">L01</span></div><h3>Reducing-balance loan</h3><p>Level instalments with a final payment that absorbs rounding residue.</p><form id="loan-form" class="calculator-form" novalidate><div class="fields"><label>Principal <span>RM</span><input name="principal" inputmode="decimal" placeholder="350,000.00" required></label><label>Annual rate <span>% p.a.</span><input name="annualRate" inputmode="decimal" placeholder="4.25" required></label><label>Term <span>months</span><input name="months" type="number" min="1" max="600" placeholder="360" required></label></div><button class="calculate" type="submit">Build amortization</button></form><div id="loan-result" class="result" aria-live="polite"></div></article>
+          <article class="calculator"><div class="card-top"><span class="status scenario">User scenario</span><span class="index">L02</span></div><h3>Flat-rate comparison</h3><p>Contrasts flat interest with reducing-balance interest at the same entered headline rate.</p><form id="flat-form" class="calculator-form" novalidate><div class="fields"><label>Principal <span>RM</span><input name="principal" inputmode="decimal" placeholder="50,000.00" required></label><label>Annual rate <span>% p.a.</span><input name="annualRate" inputmode="decimal" placeholder="3.50" required></label><label>Term <span>months</span><input name="months" type="number" min="1" max="600" placeholder="60" required></label></div><button class="calculate" type="submit">Compare methods</button></form><div id="flat-result" class="result" aria-live="polite"></div></article>
+          <article class="calculator"><div class="card-top"><span class="status scenario">User scenario</span><span class="index">L03</span></div><h3>Refinance comparison</h3><p>Compares remaining repayment with a replacement monthly-rest loan and user-entered costs.</p><form id="refinance-form" class="calculator-form" novalidate><div class="fields"><label>Outstanding balance <span>RM</span><input name="balance" inputmode="decimal" placeholder="250,000.00" required></label><label>Current rate <span>% p.a.</span><input name="currentRate" inputmode="decimal" placeholder="4.50" required></label><label>Months left<input name="currentMonths" type="number" min="1" max="600" placeholder="240" required></label><label>New rate <span>% p.a.</span><input name="newRate" inputmode="decimal" placeholder="4.00" required></label><label>New term <span>months</span><input name="newMonths" type="number" min="1" max="600" placeholder="240" required></label><label>Refinance costs <span>RM</span><input name="costs" inputmode="decimal" placeholder="5,000.00" required></label></div><button class="calculate" type="submit">Compare refinance</button></form><div id="refinance-result" class="result" aria-live="polite"></div></article>
+        </div>
+      </section>
+
+      <section id="panel-affordability" class="tab-panel" role="tabpanel" aria-labelledby="tab-affordability" data-panel="affordability" hidden>
+        <header class="section-heading"><p class="eyebrow">04 · Affordability</p><h2>Your limit, not ours.</h2><p>BNM does not publish one universal consumer approval threshold. Lenders apply their own policies.</p></header>
+        <div class="catalog-grid one"><article class="calculator"><div class="card-top"><span class="status scenario">User-selected DSR</span><span class="index">A01</span></div><h3>DSR &amp; indicative principal</h3><p>Choose gross or net income consistently and supply your own scenario threshold.</p><form id="affordability-form" class="calculator-form" novalidate><div class="fields"><label>Selected monthly income <span>RM</span><input name="monthlyIncome" inputmode="decimal" placeholder="8,000.00" required></label><label>Existing debt payments <span>RM/month</span><input name="existingCommitments" inputmode="decimal" placeholder="1,200.00" required></label><label>Your DSR limit <span>%</span><input name="dsrLimit" inputmode="decimal" placeholder="40" required></label><label>Illustrative loan rate <span>% p.a.</span><input name="annualRate" inputmode="decimal" placeholder="4.25" required></label><label>Illustrative term <span>months</span><input name="months" type="number" min="1" max="600" placeholder="360" required></label></div><button class="calculate" type="submit">Calculate scenario</button></form><div id="affordability-result" class="result" aria-live="polite"></div></article></div>
+      </section>
+
+      <section id="panel-savings" class="tab-panel" role="tabpanel" aria-labelledby="tab-savings" data-panel="savings" hidden>
+        <header class="section-heading"><p class="eyebrow">05 · Savings</p><h2>Separate deposits from growth.</h2><p>Nominal user-entered rates; no guarantee, inflation forecast, tax treatment, or investment advice.</p></header>
+        <div class="catalog-grid one"><article class="calculator"><div class="card-top"><span class="status scenario">User scenario</span><span class="index">S01</span></div><h3>Savings projection</h3><p>Simple interest or monthly compounding with start- or end-of-month contributions.</p><form id="savings-form" class="calculator-form" novalidate><div class="fields"><label>Starting principal <span>RM</span><input name="principal" inputmode="decimal" placeholder="10,000.00" required></label><label>Monthly contribution <span>RM</span><input name="monthlyContribution" inputmode="decimal" placeholder="500.00" required></label><label>Nominal annual rate <span>% p.a.</span><input name="annualRate" inputmode="decimal" placeholder="3.00" required></label><label>Term <span>months</span><input name="months" type="number" min="1" max="1200" placeholder="60" required></label><label>Method<select name="mode"><option value="compound">Monthly compound</option><option value="simple">Simple interest</option></select></label><label>Contribution timing<select name="contributionTiming"><option value="end">End of month</option><option value="start">Start of month</option></select></label></div><button class="calculate" type="submit">Project savings</button></form><div id="savings-result" class="result" aria-live="polite"></div></article></div>
+      </section>
+
+      <section id="panel-fixed-deposit" class="tab-panel" role="tabpanel" aria-labelledby="tab-fixed-deposit" data-panel="fixed-deposit" hidden>
+        <header class="section-heading"><p class="eyebrow">06 · Fixed deposit</p><h2>Rate in. Maturity out.</h2><p>A generic simple-interest estimate—not a bank product, live offer, renewal, or withdrawal calculation.</p></header>
+        <div class="catalog-grid one"><article class="calculator"><div class="card-top"><span class="status scenario">User-entered rate</span><span class="index">F01</span></div><h3>Fixed-deposit maturity</h3><p>Uses the entered day count and basis with no compounding or product-specific terms.</p><form id="fd-form" class="calculator-form" novalidate><div class="fields"><label>Principal <span>RM</span><input name="principal" inputmode="decimal" placeholder="25,000.00" required></label><label>Board rate <span>% p.a.</span><input name="annualRate" inputmode="decimal" placeholder="2.00" required></label><label>Tenure <span>days</span><input name="tenureDays" type="number" min="1" max="3660" placeholder="365" required></label><label>Day-count basis<select name="dayCountBasis"><option value="365">365 days</option><option value="366">366 days</option></select></label></div><button class="calculate" type="submit">Estimate maturity</button></form><div id="fd-result" class="result" aria-live="polite"></div></article></div>
+      </section>
+
+      <section id="panel-conversions" class="tab-panel" role="tabpanel" aria-labelledby="tab-conversions" data-panel="conversions" hidden>
+        <header class="section-heading"><p class="eyebrow">07 · Conversions</p><h2>Exact factors, isolated rates.</h2><p>Physical unit factors are available. Financial reference-rate modes require dated governed data.</p></header>
+        <div class="catalog-grid">
+          <article class="calculator"><div class="card-top"><span class="status verified">Fixed factors</span><span class="index">C01</span></div><h3>Unit conversion</h3><p>Length, mass, and temperature with deterministic fixed-point arithmetic.</p><form id="units-form" class="calculator-form" novalidate><div class="fields"><label>Value<input name="value" inputmode="decimal" placeholder="1" required></label><label>From<select name="from"><optgroup label="Length"><option value="m">metre</option><option value="km">kilometre</option><option value="cm">centimetre</option><option value="ft">foot</option><option value="in">inch</option></optgroup><optgroup label="Mass"><option value="kg">kilogram</option><option value="g">gram</option><option value="lb">pound</option></optgroup><optgroup label="Temperature"><option value="c">Celsius</option><option value="f">Fahrenheit</option><option value="k">Kelvin</option></optgroup></select></label><label>To<select name="to"><optgroup label="Length"><option value="ft">foot</option><option value="m">metre</option><option value="km">kilometre</option><option value="cm">centimetre</option><option value="in">inch</option></optgroup><optgroup label="Mass"><option value="kg">kilogram</option><option value="g">gram</option><option value="lb">pound</option></optgroup><optgroup label="Temperature"><option value="c">Celsius</option><option value="f">Fahrenheit</option><option value="k">Kelvin</option></optgroup></select></label></div><button class="calculate" type="submit">Convert units</button></form><div id="units-result" class="result" aria-live="polite"></div></article>
+          <article class="calculator blocked"><div class="card-top"><span class="status blocked-status">Blocked · rate packages missing</span><span class="index">C02</span></div><h3>BNM &amp; JKDM currency</h3><p>Reference and customs conversion modes remain separate and disabled.</p><div class="block-reason"><strong>No live or invented rate</strong><span>BNM needs date, session, rate type, direction, and quote unit. JKDM needs its effective-week package.</span></div></article>
+        </div>
+      </section>
+    </div>
+
+    <footer><span>Estimates run in your browser. No personal inputs are sent anywhere.</span><button id="print-button" class="quiet-button" type="button">Print current view</button></footer>
   </main>
   <script type="module" src="./web/app.js"></script>
   <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');</script>

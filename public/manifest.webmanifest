@@ -3,7 +3,7 @@
   "short_name": "MY Calc",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0b1220",
-  "theme_color": "#0b1220",
-  "description": "Explainable Malaysia EPF planning estimate"
+  "background_color": "#f3f0e7",
+  "theme_color": "#10271f",
+  "description": "Local-first Malaysian personal-finance calculator catalog with governed rule boundaries"
 }
