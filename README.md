@@ -97,7 +97,7 @@ pnpm dlx serve dist
 
 `pnpm run check` performs the TypeScript no-emit type check and the regression test command. The test command builds first, then runs `node --test test/core.test.mjs`. `pnpm run build` emits compiled JavaScript under `dist` and copies the static files from `public`.
 
-The last command serves `dist` without `npx`. Open the local URL printed by `serve` in a browser. `pnpm dlx` runs the temporary `serve` CLI without adding it to the project's dependencies or changing the application scripts.
+The last command serves `dist`. Open the local URL printed by `serve` in a browser. `pnpm dlx` runs the temporary `serve` CLI without adding it to the project's dependencies or changing the application scripts.
 
 The scripts are intentionally preserved in `package.json`:
 

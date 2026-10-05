@@ -8,8 +8,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-static.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/core.test.mjs",
-    "check": "npm run typecheck && npm test"
+    "test": "pnpm run build && node --test test/core.test.mjs",
+    "check": "pnpm run typecheck && pnpm test"
   },
   "devDependencies": {
     "typescript": "5.7.2"
