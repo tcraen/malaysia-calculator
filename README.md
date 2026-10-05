@@ -16,6 +16,10 @@ The project is designed to make a calculation path inspectable:
 
 The code is dependency-light: TypeScript is compiled to browser-ready JavaScript, static assets are copied into `dist`, and no backend or runtime service is required.
 
+## Feature roadmap
+
+The governed expansion plan for tabbed tax/payroll, property, loans, affordability, savings, fixed-deposit, and conversion calculators is documented in [docs/feature-roadmap.md](docs/feature-roadmap.md). The roadmap defines formula boundaries, source and approval governance, data models, UX requirements, tests, delivery phases, acceptance gates, and unresolved statutory reviews.
+
 ## Supported EPF estimate scope
 
 The current implementation supports:
