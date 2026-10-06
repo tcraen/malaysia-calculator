@@ -43,7 +43,11 @@ function activateTab(id: TabId, options: { focus?: boolean; history?: boolean } 
   }
   for (const [panelId, panel] of panels) panel.hidden = panelId !== id;
   if (options.focus) required<HTMLButtonElement>(`#tab-${id}`).focus();
-  if (options.history !== false && window.location.hash !== `#${id}`) history.replaceState(null, '', `#${id}`);
+  const hashTab = window.location.hash.slice(1);
+  const invalidHash = !tabIds.includes(hashTab as TabId);
+  if (window.location.hash !== `#${id}` && (options.history !== false || invalidHash)) {
+    history.replaceState(null, '', `#${id}`);
+  }
   updateExportAvailability();
 }
 
@@ -148,8 +152,7 @@ function resultTab(target: HTMLElement): TabId {
 }
 
 function clearLatestResult(target: HTMLElement): void {
-  const id = resultTab(target);
-  if (latestResultByTab.get(id) === target) latestResultByTab.delete(id);
+  latestResultByTab.delete(resultTab(target));
 }
 
 let focusValidationErrors = false;
@@ -221,11 +224,23 @@ function bind(formId: string, targetId: string, handler: (form: HTMLFormElement,
     }
   };
 
-  form.addEventListener('input', () => {
+  const scheduleCalculation = (): void => {
     clearValidation(form);
+    clearLatestResult(target);
+    target.className = 'result';
+    target.replaceChildren();
     target.setAttribute('aria-busy', 'true');
+    updateExportAvailability();
     if (timer !== undefined) window.clearTimeout(timer);
     timer = window.setTimeout(() => calculate(false), AUTO_CALCULATE_DELAY_MS);
+  };
+
+  form.addEventListener('input', scheduleCalculation);
+  form.addEventListener('change', scheduleCalculation);
+  form.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing || !(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    calculate(true);
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
