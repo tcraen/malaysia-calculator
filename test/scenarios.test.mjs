@@ -276,7 +276,7 @@ test('built UI includes accessible tab, result, blocked-state, responsive, and p
   assert.match(html, /id="tab-loans"[^>]*aria-selected="true"[^>]*tabindex="0"/);
   assert.match(html, /id="panel-loans"[^>]*data-panel="loans">/);
   assert.match(html, /id="panel-tax"[^>]*hidden/);
-  assert.match(html, /Estimate · source-reviewed/);
+  assert.match(html, /Provisional rules · approval pending/);
   assert.match(html, /not an official Third Schedule determination or legal approval/);
   assert.match(html, /repository has no exact, source-dated LHDN assessment-year bands/);
   assert.match(html, /Skip to calculators/);
@@ -302,10 +302,16 @@ test('built UI includes accessible tab, result, blocked-state, responsive, and p
   assert.match(app, /latestResultByTab\.delete\(resultTab\(target\)\)/);
   assert.match(app, /MYCALC estimate export/);
   assert.match(app, /beforeprint/);
-  assert.match(serviceWorker, /`\$\{CACHE_PREFIX\}v6`/);
+  assert.match(serviceWorker, /const CACHE_VERSION = '[a-f0-9]{24}'/);
+  assert.doesNotMatch(serviceWorker, /__BUILD_VERSION__/);
+  assert.match(serviceWorker, /'\.\/core\/dates\.js'/);
   assert.match(serviceWorker, /requestUrl\.origin !== self\.location\.origin/);
   assert.match(serviceWorker, /const cache = await caches\.open\(CACHE_NAME\)/);
-  assert.match(serviceWorker, /if \(response\.ok\) await cache\.put/);
+  assert.match(serviceWorker, /shellUrls\.has\(requestUrl\.href\)/);
+  assert.doesNotMatch(serviceWorker, /cache\.put/);
+  assert.match(app, /result\.warnings/);
+  assert.match(app, /dataset\.provenance/);
+  assert.match(app, /Offline setup failed/);
   assert.doesNotMatch(serviceWorker, /caches\.match/);
   assert.doesNotMatch(serviceWorker, /void caches\.open/);
 });

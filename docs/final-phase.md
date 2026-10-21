@@ -1,13 +1,7 @@
-# Final Phase Summary
+# Legacy Phase Summary
 
-## Accepted phase order
+This document is retained as historical planning context only. Its phase sequence is superseded by the governed, calculator-specific delivery plan in [feature-roadmap.md](feature-roadmap.md).
 
-1. Phase 0 rule research and scope
-2. Phase 1 calculator engine
-3. Phase 2 responsive PWA
-4. Phase 3 accounts and admin update workflow
-5. Phase 4 mobile and business toolkit
+The older sequence included accounts, an admin update workflow, and a mobile/business toolkit. Those items are not part of the authoritative six-phase roadmap and must not be treated as approved requirements unless the product owner reintroduces them.
 
-## Current starting point
-
-Start with Phase 0 and lock the supported calculators, official sources, effective dates, and versioning workflow before coding the engine.
+Track current requirements, evidence, reviews, and blockers in [phase-tracker.md](phase-tracker.md). Phase 0 remains in progress; no phase has been accepted.

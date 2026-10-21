@@ -1,4 +1,5 @@
-import { sen } from './money.js';
+import { isValidIsoDate } from './dates.js';
+import { parsePercent, PPM, sen } from './money.js';
 import type { RulePackageValidationIssue, RuleVersion } from './types.js';
 
 const kwspSource = {
@@ -77,14 +78,6 @@ export const EPF_RULES: readonly RuleVersion[] = [
   },
 ];
 
-function isValidIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  if (year === undefined || month === undefined || day === undefined) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
 function nonEmpty(value: string): boolean {
   return value.trim().length > 0;
 }
@@ -94,6 +87,23 @@ export function validateRulePackages(rules: readonly RuleVersion[]): readonly Ru
   const ids = new Set<string>();
 
   for (const rule of rules) {
+    const percentages = [
+      rule.employeeUnder60Rate, rule.employerUnder60BelowOrAtThresholdRate,
+      rule.employerUnder60AboveThresholdRate, rule.employee60PlusRate,
+    ];
+    if (percentages.some((rate) => {
+      const ppm = parsePercent(String(rate));
+      return ppm === null || ppm > PPM;
+    })) {
+      issues.push({ ruleId: rule.id, code: 'invalid-rate', message: 'Rates must be from 0 to 100 percent with at most four decimal places.' });
+    }
+    if (!Number.isSafeInteger(rule.wageThresholdRinggit * 100) || rule.wageThresholdRinggit < 0 ||
+        !Number.isSafeInteger(rule.employer60PlusFixedSen) || rule.employer60PlusFixedSen < 0) {
+      issues.push({ ruleId: rule.id, code: 'invalid-money-parameter', message: 'Rule money parameters must be non-negative safe integer sen.' });
+    }
+    if (rule.rounding.method !== 'half-up-to-sen' || rule.rounding.unit !== 'sen') {
+      issues.push({ ruleId: rule.id, code: 'unsupported-rounding', message: 'This engine supports only half-up rounding to sen.' });
+    }
     if (!nonEmpty(rule.id)) issues.push({ code: 'missing-id', message: 'Every rule package must have a non-empty ID.' });
     if (ids.has(rule.id)) issues.push({ ruleId: rule.id, code: 'duplicate-id', message: `Rule package ID ${rule.id} is duplicated.` });
     ids.add(rule.id);
@@ -165,6 +175,7 @@ export function getRuleWarnings(rule: RuleVersion, asOf: string, today = todayIs
 }
 
 export function selectRule(asOf: string, rules: readonly RuleVersion[] = EPF_RULES): RuleVersion | null {
+  if (!isValidIsoDate(asOf) || validateRulePackages(rules).length > 0) return null;
   const candidates = rules.filter((rule) => rule.effectiveFrom <= asOf && (!rule.effectiveTo || asOf <= rule.effectiveTo));
   return candidates.sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null;
 }

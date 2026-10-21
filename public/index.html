@@ -40,7 +40,7 @@
         <header class="section-heading"><p class="eyebrow">01 · Tax &amp; payroll</p><h2>Governed rules only.</h2><p>Statutory tables fail closed until locally bundled sources and review records are approved.</p></header>
         <div class="catalog-grid">
           <article class="calculator blocked"><div class="card-top"><span class="status blocked-status">Blocked · tax package absent</span><span class="index">T01</span></div><h3>Resident income tax</h3><p>The progressive engine exists, but the repository has no exact, source-dated LHDN assessment-year bands reviewed for estimates.</p><div class="block-reason"><strong>Missing governed package</strong><span>Resident bands, assessment year, reliefs, rebates, category treatment, and rounding remain pending tax-reviewer approval. No estimate is produced.</span><a href="https://www.hasil.gov.my/en/eduzone/tax-brochure/" target="_blank" rel="noopener noreferrer">Check LHDN tax brochures</a></div></article>
-          <article class="calculator"><div class="card-top"><span class="status provisional">Estimate · source-reviewed</span><span class="index">T02</span></div><h3>EPF planning estimate</h3><p>Preserved percentage baseline with dated review metadata. This is not an official Third Schedule determination or legal approval.</p>
+          <article class="calculator"><div class="card-top"><span class="status provisional">Provisional rules · approval pending</span><span class="index">T02</span></div><h3>EPF planning estimate</h3><p>Preserved percentage baseline with dated review metadata. This is not an official Third Schedule determination or legal approval.</p>
             <form id="epf-form" class="calculator-form" novalidate>
               <div class="fields"><label>Gross monthly wage <span>RM</span><input name="grossMonthlyWage" inputmode="decimal" value="5,000.00" required></label><label>Whole-year age<input name="age" type="number" min="16" max="100" value="35" required></label><label>Rules as of<input name="asOf" type="date" value="2025-01-01" required></label></div>
               <p class="auto-note">Editable planning defaults · result updates automatically</p>
@@ -89,9 +89,8 @@
       </section>
     </div>
 
-    <footer><span>Estimates run in your browser. No personal inputs are sent anywhere.</span><div class="footer-actions"><button id="export-button" class="quiet-button" type="button" disabled>Export current result</button><button id="print-button" class="quiet-button" type="button">Print current view</button></div></footer>
+    <footer><div><p>Estimates run in your browser. No personal inputs are sent anywhere.</p><p>Inputs remain in this tab only; exports are saved to your device. Official source links open external websites.</p><p id="offline-status" role="status">Preparing offline access.</p></div><div class="footer-actions"><button id="export-button" class="quiet-button" type="button" disabled>Export current result</button><button id="print-button" class="quiet-button" type="button">Print current view</button></div></footer>
   </main>
   <script type="module" src="./web/app.js"></script>
-  <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');</script>
 </body>
 </html>

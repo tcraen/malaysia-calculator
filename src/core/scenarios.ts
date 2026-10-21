@@ -1,5 +1,7 @@
-export type Minor = bigint;
-export type RatePpm = bigint;
+import { isValidIsoDate } from './dates.js';
+import { divideHalfUp, parseMoney, parsePercent, PPM, type Minor, type RatePpm } from './money.js';
+
+export { formatMoney, parseMoney, parsePercent, type Minor, type RatePpm } from './money.js';
 
 export type CalculationError = { field: string; code: string; message: string };
 export type CalculationResult<T> = { ok: true; value: T } | { ok: false; issues: readonly CalculationError[] };
@@ -38,45 +40,10 @@ export type AmortizationRow = {
   closingBalance: Minor;
 };
 
-const MONEY_PATTERN = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
-const RATE_PATTERN = /^\d+(?:\.\d{1,4})?$/;
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const PPM = 1_000_000n;
 const MONTHS_PER_YEAR = 12n;
 
 function issue(field: string, code: string, message: string): CalculationError {
   return { field, code, message };
-}
-
-export function parseMoney(value: string): Minor | null {
-  const trimmed = value.trim();
-  if (!MONEY_PATTERN.test(trimmed)) return null;
-  const normalized = trimmed.replaceAll(',', '');
-  const [whole = '0', fraction = ''] = normalized.split('.');
-  return BigInt(whole) * 100n + BigInt(`${fraction}00`.slice(0, 2));
-}
-
-export function parsePercent(value: string): RatePpm | null {
-  const normalized = value.trim();
-  if (!RATE_PATTERN.test(normalized)) return null;
-  const [whole = '0', fraction = ''] = normalized.split('.');
-  const hundredthsOfPpm = BigInt(whole) * 10_000n + BigInt(`${fraction}0000`.slice(0, 4));
-  return hundredthsOfPpm;
-}
-
-export function formatMoney(value: Minor): string {
-  const negative = value < 0n;
-  const absolute = negative ? -value : value;
-  const whole = absolute / 100n;
-  const fraction = (absolute % 100n).toString().padStart(2, '0');
-  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${negative ? '-' : ''}RM ${grouped}.${fraction}`;
-}
-
-function divideHalfUp(numerator: bigint, denominator: bigint): bigint {
-  if (denominator <= 0n) throw new Error('Denominator must be positive.');
-  if (numerator < 0n) return -divideHalfUp(-numerator, denominator);
-  return (numerator + denominator / 2n) / denominator;
 }
 
 function divideFloor(numerator: bigint, denominator: bigint): bigint {
@@ -108,18 +75,19 @@ function mergeIssues(...results: readonly CalculationResult<unknown>[]): Calcula
   return results.flatMap((result) => result.ok ? [] : result.issues);
 }
 
-function isValidIsoDate(value: string): boolean {
-  if (!ISO_DATE_PATTERN.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  if (year === undefined || month === undefined || day === undefined) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
 function isNonEmpty(value: string | undefined): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+/**
+ * GOVERNANCE GATE — intentionally unwired, not dead code.
+ * Validates an injected progressive income-tax schedule and fails closed unless it is
+ * fully approved with complete official source/review metadata. The income-tax calculator
+ * stays `blocked` (see CALCULATOR_CATALOG) until a dated, reviewer-approved LHDN schedule
+ * is bundled, so this helper has no production caller yet. Kept and tested (via a synthetic
+ * test-only schedule) so the band math is ready to wire the moment an approved package lands.
+ * Do not delete and do not bundle any real/approved rates here.
+ */
 function validateTaxSchedule(schedule: GovernedTaxSchedule): CalculationError[] {
   const approval = schedule?.approval;
   if (!approval || approval.status !== 'approved') {
@@ -184,6 +152,14 @@ function principalForPayment(payment: Minor, annualRatePpm: RatePpm, months: num
   return divideFloor(payment * denominator * (basePower - denominatorPower), annualRatePpm * basePower);
 }
 
+/**
+ * GOVERNANCE GATE — intentionally unwired, not dead code.
+ * Computes progressive tax from an injected, approved `GovernedTaxSchedule`. It is not
+ * imported by the UI (app.ts) and has no form because the income-tax calculator is `blocked`
+ * pending a dated, source-backed, reviewer-approved LHDN band schedule. Retained and unit-tested
+ * with a synthetic test-only schedule so the band/rounding math is proven without shipping any
+ * real statutory rates. Do not delete; wire only behind an approved schedule package.
+ */
 export function calculateProgressiveTax(input: {
   aggregateIncome: string;
   approvedDeductions: string;

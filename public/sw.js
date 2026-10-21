@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'my-calc-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
-const APP_SHELL = ['./', './index.html', './styles.css', './manifest.webmanifest', './sw.js', './web/app.js', './core/index.js', './core/calculator.js', './core/money.js', './core/rules.js', './core/scenarios.js', './core/types.js'];
+const CACHE_VERSION = '__BUILD_VERSION__';
+const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
+const APP_SHELL = ['./', './index.html', './styles.css', './manifest.webmanifest', './sw.js', './web/app.js', './core/index.js', './core/calculator.js', './core/dates.js', './core/money.js', './core/rules.js', './core/scenarios.js', './core/types.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
@@ -17,22 +18,18 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      try {
-        const response = await fetch(event.request);
-        if (response.ok) await cache.put('./index.html', response.clone());
-        return response;
-      } catch {
-        return (await cache.match('./index.html')) ?? Response.error();
-      }
+      // Keep HTML and modules from one content-versioned installation together.
+      return (await cache.match('./index.html')) ?? Response.error();
     })());
     return;
   }
+  const shellUrls = new Set(APP_SHELL.map((path) => new URL(path, self.registration.scope).href));
+  if (!shellUrls.has(requestUrl.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(event.request);
     if (cached) return cached;
     const response = await fetch(event.request);
-    if (response.ok) await cache.put(event.request, response.clone());
     return response;
   })());
 });

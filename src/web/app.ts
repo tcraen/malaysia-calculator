@@ -19,6 +19,15 @@ const tabs = tabIds.map((id) => required<HTMLButtonElement>(`#tab-${id}`));
 const panels = new Map(tabIds.map((id) => [id, required<HTMLElement>(`#panel-${id}`)]));
 const exportButton = required<HTMLButtonElement>('#export-button');
 const latestResultByTab = new Map<TabId, HTMLElement>();
+const offlineStatus = required<HTMLElement>('#offline-status');
+if ('serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('./sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => { offlineStatus.textContent = 'Offline app shell is ready. Rule approval and source dates still apply.'; })
+    .catch(() => { offlineStatus.textContent = 'Offline setup failed. Keep this tab open or reconnect before reopening.'; });
+} else {
+  offlineStatus.textContent = 'Offline installation is unavailable in this browser.';
+}
 
 function required<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -104,6 +113,7 @@ exportButton.addEventListener('click', () => {
     }),
     '',
     result.querySelector('.result-note')?.textContent?.trim() ?? '',
+    result.querySelector('[data-provenance]')?.textContent?.trim() ?? '',
     '',
     'Estimate only. Verify applicable rules, rates, assumptions, and product disclosures.',
   ];
@@ -257,6 +267,41 @@ bind('epf-form', 'epf-result', (form, target) => {
     ['Employer share', formatRinggit(result.employerContribution)],
     ['Estimated total', formatRinggit(result.totalContribution), true],
   ], `${result.rule.id} · ${result.rule.review.status} · Official Third Schedule table lookup is not implemented.`);
+  const provenance = document.createElement('div');
+  provenance.dataset.provenance = '';
+  const warnings = document.createElement('ul');
+  warnings.setAttribute('aria-label', 'Rule warnings');
+  for (const warning of result.warnings) {
+    const item = document.createElement('li');
+    item.textContent = warning.message;
+    warnings.append(item);
+  }
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'Inputs, formula, assumptions and rule source';
+  const lines = [
+    `Inputs: wage ${formatRinggit(result.input.grossMonthlyWage)}; age ${result.input.age}; rules as of ${result.input.asOf}.`,
+    `Rule: ${result.rule.id}; effective ${result.rule.effectiveFrom} to ${result.rule.effectiveTo ?? 'open-ended (provisional)'}.`,
+    `Source accessed: ${result.rule.source.accessedOn}; review: ${result.rule.review.reviewedOn}, ${result.rule.review.reviewer}, ${result.rule.review.status}.`,
+    `Rounding: ${result.rule.rounding.method}.`,
+    ...result.breakdown.map((line) => `${line.label}: ${line.formula} = ${formatRinggit(line.amount)}.`),
+    ...result.rule.assumptions,
+    ...result.rule.scope.excluded.map((excluded) => `Excluded: ${excluded}`),
+  ];
+  details.append(summary);
+  for (const line of lines) {
+    const paragraph = document.createElement('p');
+    paragraph.textContent = `${line}\n`;
+    details.append(paragraph);
+  }
+  const source = document.createElement('a');
+  source.href = result.rule.source.url;
+  source.textContent = `${result.rule.source.title}: ${result.rule.source.url}`;
+  source.target = '_blank';
+  source.rel = 'noopener noreferrer';
+  details.append(source);
+  provenance.append(warnings, details);
+  target.append(provenance);
 });
 
 bind('loan-form', 'loan-result', (form, target) => {

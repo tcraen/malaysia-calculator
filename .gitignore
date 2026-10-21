@@ -1,5 +1,6 @@
 # JavaScript / TypeScript
 node_modules/
+node_modules*/
 dist/
 coverage/
 
@@ -12,12 +13,26 @@ build/
 # Local data and secrets
 .env
 .env.*
+!.env.example
 *.db
 *.sqlite
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+key.properties
+!key.properties.template
+google-services.json
+GoogleService-Info.plist
 
 # Editor and OS
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+*.iml
+*.log
